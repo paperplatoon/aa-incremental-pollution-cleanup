@@ -1,0 +1,954 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sweep — cleanup draft</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; overflow: hidden; }
+  body {
+    background: #15181c; color: #e6e8eb;
+    font: 13px/1.3 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+    user-select: none; -webkit-user-select: none;
+  }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  header {
+    position: fixed; left: 0; right: 0; top: 0; z-index: 2;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 6px 16px;
+    padding: 7px 14px; background: #1d2126d9; border-bottom: 1px solid #0006;
+  }
+  h1 { font-size: 14px; margin: 0; font-weight: 650; letter-spacing: .02em; }
+  .group { display: flex; align-items: center; gap: 6px; }
+  button {
+    font: inherit; color: inherit; background: #2a3037; border: 1px solid #3a424b;
+    border-radius: 6px; padding: 4px 10px; cursor: pointer;
+  }
+  button:hover { background: #333a42; }
+  button.on { background: #e0a93b; border-color: #e0a93b; color: #1a1400; font-weight: 600; }
+  kbd {
+    font: 11px ui-monospace, Menlo, monospace; background: #0003; border: 1px solid #fff2;
+    border-radius: 3px; padding: 0 4px; margin: 0 2px;
+  }
+  label { color: #a9b1ba; }
+  input[type=range] { width: 90px; accent-color: #e0a93b; }
+  output { font-variant-numeric: tabular-nums; min-width: 2.6em; display: inline-block; }
+  #stats {
+    margin-left: auto; display: flex; gap: 14px;
+    font: 12px ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums;
+  }
+  #stats b { color: #fff; font-weight: 600; }
+  #stats span { color: #a9b1ba; }
+  #cross {
+    position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
+    border-radius: 50%; background: #fffc; box-shadow: 0 0 0 1px #0006; z-index: 1; pointer-events: none;
+  }
+  #start {
+    position: fixed; inset: 0; z-index: 1; display: flex; align-items: center; justify-content: center;
+    background: #0b0d1080; cursor: pointer;
+  }
+  #start.hidden { display: none; }
+  #start div {
+    background: #1d2126f2; border: 1px solid #3a424b; border-radius: 10px; padding: 20px 26px;
+    text-align: center; max-width: 460px; line-height: 1.9;
+  }
+  #start h2 { margin: 0 0 6px; font-size: 18px; }
+  #start p { margin: 0; color: #b9c0c8; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="cross"></div>
+<header>
+  <h1>Sweep · cleanup draft</h1>
+  <div class="group">
+    <button id="bBroom" class="on">Broom<kbd>1</kbd></button>
+    <button id="bBlower">Leafblower<kbd>2</kbd></button>
+  </div>
+  <div class="group">
+    <label for="sCount">Litter</label>
+    <input id="sCount" type="range" min="500" max="10000" step="500" value="3000">
+    <output id="oCount">3000</output>
+  </div>
+  <div class="group">
+    <label for="sWidth">Broom width</label>
+    <input id="sWidth" type="range" min="60" max="400" step="10" value="120">
+    <output id="oWidth">120</output>
+  </div>
+  <div class="group">
+    <label for="sSuck">Collector reach</label>
+    <input id="sSuck" type="range" min="100" max="600" step="20" value="260">
+    <output id="oSuck">260</output>
+  </div>
+  <div class="group">
+    <label for="sRate">Collector rate</label>
+    <input id="sRate" type="range" min="5" max="200" step="5" value="30">
+    <output id="oRate">30</output>
+  </div>
+  <button id="bReset">Reset<kbd>R</kbd></button>
+  <div id="stats">
+    <span>FPS <b id="stFps">–</b></span>
+    <span>physics <b id="stPhys">–</b> ms</span>
+    <span>litter <b id="stLive">–</b></span>
+    <span>restored <b id="stBin">0%</b></span>
+  </div>
+</header>
+<div id="start">
+  <div>
+    <h2>Click to start</h2>
+    <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · mouse to look</p>
+    <p>Walk into litter to plough it with the broom</p>
+    <p>Hold <b>click</b> or <kbd>Space</kbd> to sweep / blow · <b>right-click</b> lifts the broom</p>
+    <p><kbd>1</kbd> broom · <kbd>2</kbd> leafblower · <kbd>R</kbd> reset · <kbd>Esc</kbd> frees the mouse</p>
+    <p>Get the litter inside the collector's dashed ring and it does the rest.<br>Cleared ground grows back.</p>
+  </div>
+</div>
+
+<script>
+(() => {
+'use strict';
+
+// ───────────── World (1 unit = 1 cm; x,y is the ground, z is up) ─────────────
+const W = 2000, H = 1200;
+const MAXN = 10000, MAXF = 4096;
+const DT = 1 / 120;
+const ITER = 3;
+const PIT_DEPTH = 90;
+const MAX_SPEED = 1500;
+
+// Litter. Everything is a circle to the physics; the look is painted on.
+const TYPES = [
+  { name: 'paper wad',     share: 0.30, rMin: 3.8, rMax: 6.5, mass: 0.40, drag: 4.5 },
+  { name: 'crushed can',   share: 0.20, rMin: 4.6, rMax: 5.4, mass: 1.30, drag: 2.4 },
+  { name: 'plastic bag',   share: 0.20, rMin: 5.5, rMax: 8.0, mass: 0.22, drag: 5.5 },
+  { name: 'rotten apple',  share: 0.15, rMin: 4.0, rMax: 4.8, mass: 1.60, drag: 1.6 },
+  { name: 'foam chunk',    share: 0.15, rMin: 4.0, rMax: 7.0, mass: 0.30, drag: 5.0 },
+];
+const DRAG_MUL = TYPES.map(t => Math.exp(-t.drag * DT));
+const FRICTION = 25;
+const REST = 0.15;
+const WALL_REST = 0.3;
+
+// ───────────── Tuning: player and tools ─────────────
+const EYE = 160, PLAYER_R = 22;
+const WALK = 430;
+const BROOM_R = 5;
+const BROOM_REACH = 105;
+const STROKE_LEN = 95, STROKE_OUT = 0.14, STROKE_BACK = 0.26;
+const BROOM_LOAD_K = 110;              // moving pieces near the broom that halve your walking speed
+const BLOW_RANGE = 460;
+const BLOW_COS = Math.cos(24 * Math.PI / 180);
+const BLOW_FORCE = 5200;
+const BLOW_CAP = 220;
+const NOZZLE = 95;
+
+// The collector: every number here is a future upgrade.
+const col = {
+  x: W - 320, y: H / 2,
+  intakeR: 42,                         // size of the hole
+  suctionR: 260,                       // reach
+  strength: 3000,                      // pull
+  capacity: 150,                       // pieces it can pull at full strength
+  throughput: 30,                      // pieces swallowed per second
+};
+
+// Ground regrowth
+const GC = 25, GW = W / GC, GH = H / GC;
+const GROW = 0.30, WILT = 0.15;        // per second
+
+let broomHalf = 60;
+
+// ───────────── State ─────────────
+const X = new Float32Array(MAXN), Y = new Float32Array(MAXN);
+const VX = new Float32Array(MAXN), VY = new Float32Array(MAXN);
+const R = new Float32Array(MAXN), IM = new Float32Array(MAXN);
+const SH = new Float32Array(MAXN);     // type + per-piece seed in the fraction
+const TY = new Uint8Array(MAXN);
+let N = 0, total = 1, binned = 0, tokens = 0, prog = 0, lamp = 0, suckCount = 0, suckVis = 0;
+
+const FX = new Float32Array(MAXF), FY = new Float32Array(MAXF), FZ = new Float32Array(MAXF);
+const FVX = new Float32Array(MAXF), FVY = new Float32Array(MAXF), FVZ = new Float32Array(MAXF);
+const FR = new Float32Array(MAXF), FSH = new Float32Array(MAXF);
+let NF = 0;
+
+const green = new Float32Array(GW * GH), dirty = new Uint8Array(GW * GH), dtmp = new Uint8Array(GW * GH);
+const greenPix = new Uint8Array(GW * GH);
+
+const CS = 16;
+const COLS = Math.ceil(W / CS), ROWS = Math.ceil(H / CS);
+const cellStart = new Int32Array(COLS * ROWS + 1);
+const cellFill = new Int32Array(COLS * ROWS);
+const cellItems = new Int32Array(MAXN);
+const ballCell = new Int32Array(MAXN);
+
+const BROOM = 0, BLOWER = 1;
+let tool = BROOM, acting = false, liftHeld = false;
+let px = 300, py = H / 2, ppx = px, ppy = py;
+let yaw = 0, pitch = -0.42, yawSim = 0;
+let fx = 1, fy = 0;
+let strokeT = -1, thrust = 0, broomDown = true;
+let pax = 0, pay = 0, pbx = 0, pby = 0, broomPrevValid = false;
+let load = 0, blowCount = 0, liftVis = 0;
+const keys = Object.create(null);
+
+// ───────────── Spawn ─────────────
+function spawn(count) {
+  N = Math.min(count, MAXN); total = N; binned = 0; load = 0; NF = 0; tokens = 0; prog = 0;
+  green.fill(0);
+  const clumps = [];
+  for (let c = 0; c < 7; c++) clumps.push([150 + Math.random() * (W - 300), 120 + Math.random() * (H - 240), 60 + Math.random() * 130]);
+  const keep = col.suctionR + 25;
+  for (let i = 0; i < N; i++) {
+    let u = Math.random(), t = 0;
+    while (t < TYPES.length - 1 && u > TYPES[t].share) { u -= TYPES[t].share; t++; }
+    const T = TYPES[t];
+    R[i] = T.rMin + Math.random() * (T.rMax - T.rMin);
+    IM[i] = 1 / (T.mass * (R[i] * R[i]) / 25);
+    TY[i] = t; SH[i] = t + Math.random() * 0.98;
+    let x, y, tries = 0;
+    do {
+      if (Math.random() < 0.45) {
+        const c = clumps[(Math.random() * clumps.length) | 0];
+        const a = Math.random() * 6.283, d = Math.sqrt(-2 * Math.log(1 - Math.random())) * c[2] * 0.6;
+        x = c[0] + Math.cos(a) * d; y = c[1] + Math.sin(a) * d;
+      } else { x = Math.random() * W; y = Math.random() * H; }
+      x = Math.min(W - 9, Math.max(9, x)); y = Math.min(H - 9, Math.max(9, y));
+    } while (++tries < 30 && (x - col.x) ** 2 + (y - col.y) ** 2 < keep * keep);   // nothing starts inside the collector's reach
+    X[i] = x; Y[i] = y; VX[i] = 0; VY[i] = 0;
+  }
+  for (let k = 0; k < 12; k++) { buildGrid(); solve(1); walls(); }
+  broomPrevValid = false;
+}
+
+// ───────────── Broad phase + solver (2D, on the ground) ─────────────
+function buildGrid() {
+  cellStart.fill(0);
+  for (let i = 0; i < N; i++) {
+    let cx = (X[i] / CS) | 0, cy = (Y[i] / CS) | 0;
+    if (cx < 0) cx = 0; else if (cx >= COLS) cx = COLS - 1;
+    if (cy < 0) cy = 0; else if (cy >= ROWS) cy = ROWS - 1;
+    const c = cy * COLS + cx; ballCell[i] = c; cellStart[c + 1]++;
+  }
+  for (let c = 0, n = COLS * ROWS; c < n; c++) { cellStart[c + 1] += cellStart[c]; cellFill[c] = cellStart[c]; }
+  for (let i = 0; i < N; i++) cellItems[cellFill[ballCell[i]]++] = i;
+}
+
+function pair(i, j) {
+  const dx = X[j] - X[i], dy = Y[j] - Y[i];
+  const rr = R[i] + R[j], d2 = dx * dx + dy * dy;
+  if (d2 >= rr * rr) return;
+  let d = Math.sqrt(d2), nx, ny;
+  if (d > 1e-4) { nx = dx / d; ny = dy / d; } else { nx = 1; ny = 0; d = 0; }
+  const imi = IM[i], imj = IM[j], ims = imi + imj;
+  const pen = (rr - d) / ims;
+  X[i] -= nx * pen * imi; Y[i] -= ny * pen * imi;
+  X[j] += nx * pen * imj; Y[j] += ny * pen * imj;
+  const vn = (VX[j] - VX[i]) * nx + (VY[j] - VY[i]) * ny;
+  if (vn < 0) {
+    const jimp = -(1 + REST) * vn / ims;
+    VX[i] -= jimp * imi * nx; VY[i] -= jimp * imi * ny;
+    VX[j] += jimp * imj * nx; VY[j] += jimp * imj * ny;
+  }
+}
+
+function cellVsCell(a0, a1, c) {
+  const b0 = cellStart[c], b1 = cellStart[c + 1];
+  if (b0 === b1) return;
+  for (let a = a0; a < a1; a++) { const i = cellItems[a]; for (let b = b0; b < b1; b++) pair(i, cellItems[b]); }
+}
+
+function solve(iters) {
+  for (let it = 0; it < iters; it++) {
+    for (let cy = 0; cy < ROWS; cy++) {
+      for (let cx = 0; cx < COLS; cx++) {
+        const c = cy * COLS + cx, a0 = cellStart[c], a1 = cellStart[c + 1];
+        if (a0 === a1) continue;
+        for (let a = a0; a < a1; a++) { const i = cellItems[a]; for (let b = a + 1; b < a1; b++) pair(i, cellItems[b]); }
+        if (cx + 1 < COLS) cellVsCell(a0, a1, c + 1);
+        if (cy + 1 < ROWS) {
+          if (cx > 0) cellVsCell(a0, a1, c + COLS - 1);
+          cellVsCell(a0, a1, c + COLS);
+          if (cx + 1 < COLS) cellVsCell(a0, a1, c + COLS + 1);
+        }
+      }
+    }
+  }
+}
+
+function walls() {
+  for (let i = 0; i < N; i++) {
+    const r = R[i];
+    if (X[i] < r) { X[i] = r; if (VX[i] < 0) VX[i] *= -WALL_REST; }
+    else if (X[i] > W - r) { X[i] = W - r; if (VX[i] > 0) VX[i] *= -WALL_REST; }
+    if (Y[i] < r) { Y[i] = r; if (VY[i] < 0) VY[i] *= -WALL_REST; }
+    else if (Y[i] > H - r) { Y[i] = H - r; if (VY[i] > 0) VY[i] *= -WALL_REST; }
+  }
+}
+
+// Swept kinematic capsule: the broom head (a segment) and the player's feet (a point).
+function sweep(ax0, ay0, bx0, by0, ax1, ay1, bx1, by1, rad, kick) {
+  const ma = Math.hypot(ax1 - ax0, ay1 - ay0), mb = Math.hypot(bx1 - bx0, by1 - by0);
+  const k = Math.min(24, Math.max(1, Math.ceil(Math.max(ma, mb) / 3)));
+  const vax = (ax1 - ax0) / DT, vay = (ay1 - ay0) / DT, vbx = (bx1 - bx0) / DT, vby = (by1 - by0) / DT;
+  const pad = rad + 10;
+  const minX = Math.min(ax0, ax1, bx0, bx1) - pad, maxX = Math.max(ax0, ax1, bx0, bx1) + pad;
+  const minY = Math.min(ay0, ay1, by0, by1) - pad, maxY = Math.max(ay0, ay1, by0, by1) + pad;
+  for (let s = 1; s <= k; s++) {
+    const t = s / k;
+    const ax = ax0 + (ax1 - ax0) * t, ay = ay0 + (ay1 - ay0) * t;
+    const ex = bx0 + (bx1 - bx0) * t - ax, ey = by0 + (by1 - by0) * t - ay;
+    const el2 = ex * ex + ey * ey || 1;
+    for (let i = 0; i < N; i++) {
+      const x = X[i], y = Y[i];
+      if (x < minX || x > maxX || y < minY || y > maxY) continue;
+      let u = ((x - ax) * ex + (y - ay) * ey) / el2;
+      if (u < 0) u = 0; else if (u > 1) u = 1;
+      const qx = ax + ex * u, qy = ay + ey * u;
+      const dx = x - qx, dy = y - qy, rr = R[i] + rad, d2 = dx * dx + dy * dy;
+      if (d2 >= rr * rr) continue;
+      const d = Math.sqrt(d2);
+      let nx, ny;
+      if (d > 1e-4) { nx = dx / d; ny = dy / d; } else { nx = fx; ny = fy; }
+      X[i] = qx + nx * rr; Y[i] = qy + ny * rr;
+      const vn = (VX[i] - (vax + (vbx - vax) * u)) * nx + (VY[i] - (vay + (vby - vay) * u)) * ny;
+      if (vn < 0) { VX[i] -= kick * vn * nx; VY[i] -= kick * vn * ny; }
+    }
+  }
+}
+
+// ───────────── One fixed step ─────────────
+function step(stepsLeft) {
+  yawSim += (yaw - yawSim) / stepsLeft;
+  fx = Math.cos(yawSim); fy = Math.sin(yawSim);
+
+  let mf = (keys.KeyW ? 1 : 0) - (keys.KeyS ? 1 : 0), ms = (keys.KeyD ? 1 : 0) - (keys.KeyA ? 1 : 0);
+  if (mf || ms) {
+    const l = Math.hypot(mf, ms), sp = WALK / (1 + load / BROOM_LOAD_K) * DT / l;
+    px += (fx * mf + fy * ms) * sp; py += (fy * mf - fx * ms) * sp;
+  }
+  px = Math.min(W - PLAYER_R, Math.max(PLAYER_R, px)); py = Math.min(H - PLAYER_R, Math.max(PLAYER_R, py));
+  {                                                         // don't walk into the collector's hole
+    const dx = px - col.x, dy = py - col.y, d = Math.hypot(dx, dy), m = col.intakeR + PLAYER_R;
+    if (d < m) { if (d > 1e-3) { px = col.x + dx / d * m; py = col.y + dy / d * m; } else px = col.x - m; }
+  }
+
+  if (tool === BROOM) {
+    if (strokeT < 0 && acting) strokeT = 0;
+    if (strokeT >= 0) {
+      strokeT += DT;
+      if (strokeT < STROKE_OUT) { const u = strokeT / STROKE_OUT; thrust = STROKE_LEN * u * (2 - u); broomDown = true; }
+      else if (strokeT < STROKE_OUT + STROKE_BACK) { const u = (strokeT - STROKE_OUT) / STROKE_BACK; thrust = STROKE_LEN * (1 - u * u * (3 - 2 * u)); broomDown = false; }
+      else { strokeT = -1; thrust = 0; broomDown = true; }
+    } else { thrust = 0; broomDown = true; }
+    if (liftHeld) broomDown = false;
+  } else { strokeT = -1; thrust = 0; broomDown = false; }
+  const hx = px + fx * (BROOM_REACH + thrust), hy = py + fy * (BROOM_REACH + thrust);
+
+  const blow = tool === BLOWER && acting;
+  const nx0 = px + fx * NOZZLE, ny0 = py + fy * NOZZLE;
+  const blowMul = blow ? Math.min(1, BLOW_CAP / Math.max(1, blowCount)) * BLOW_FORCE * DT : 0;
+  const R2 = BLOW_RANGE * BLOW_RANGE;
+  const cX = col.x, cY = col.y, sR = col.suctionR, sR2 = sR * sR, iR = col.intakeR;
+  const suckMul = Math.min(1, col.capacity / Math.max(1, suckCount)) * col.strength * DT;
+  const maxS2 = MAX_SPEED * MAX_SPEED;
+  let moving = 0, inCone = 0, inSuck = 0;
+
+  for (let i = 0; i < N; i++) {
+    let vx = VX[i], vy = VY[i], sucked = false;
+    const im = IM[i] < 3 ? IM[i] : 3;                       // very light pieces don't get silly accelerations
+    if (blow) {
+      const bx = X[i] - nx0, by = Y[i] - ny0, d2 = bx * bx + by * by;
+      if (d2 < R2 && d2 > 4) {
+        const d = Math.sqrt(d2), c = (bx * fx + by * fy) / d;
+        if (c > BLOW_COS) {
+          const a = (c - BLOW_COS) / (1 - BLOW_COS), fall = 1 - d / BLOW_RANGE;
+          const f = blowMul * fall * a * (2 - a) * im * (0.75 + 0.5 * Math.random());
+          vx += (fx * 0.7 + bx / d * 0.3) * f; vy += (fy * 0.7 + by / d * 0.3) * f;
+          inCone++;
+        }
+      }
+    }
+    {                                                       // collector suction, with a little swirl
+      const sx = cX - X[i], sy = cY - Y[i], d2 = sx * sx + sy * sy;
+      if (d2 < sR2 && d2 > 1) {
+        const d = Math.sqrt(d2), fall = 1 - d / sR;
+        const f = suckMul * fall * fall * im * (d < iR ? d / iR : 1) / d;
+        vx += (sx - sy * 0.3) * f; vy += (sy + sx * 0.3) * f;
+        inSuck++; sucked = true;
+      }
+    }
+    const s2 = vx * vx + vy * vy;
+    if (s2 > 0) {
+      let s = Math.sqrt(s2);
+      if (s2 > maxS2) { vx *= MAX_SPEED / s; vy *= MAX_SPEED / s; s = MAX_SPEED; }
+      const ns = s * DRAG_MUL[TY[i]] - FRICTION * DT;
+      if (ns <= 0) { vx = 0; vy = 0; }
+      else { const m = ns / s; vx *= m; vy *= m; X[i] += vx * DT; Y[i] += vy * DT; }
+      // the collector's pull doesn't count as broom load
+      if (s2 > 900 && !sucked) { const bx = X[i] - hx, by = Y[i] - hy; if (bx * bx + by * by < 32400) moving++; }
+    }
+    VX[i] = vx; VY[i] = vy;
+  }
+  blowCount = inCone; suckCount = inSuck;
+  load += ((broomDown ? moving : 0) - load) * 0.08;
+
+  buildGrid();
+  solve(ITER);
+  walls();
+
+  sweep(ppx, ppy, ppx, ppy, px, py, px, py, PLAYER_R, 1.0);
+  ppx = px; ppy = py;
+
+  if (broomDown) {
+    const qx = -fy * broomHalf, qy = fx * broomHalf;
+    const ax1 = hx + qx, ay1 = hy + qy, bx1 = hx - qx, by1 = hy - qy;
+    if (!broomPrevValid) { pax = ax1; pay = ay1; pbx = bx1; pby = by1; broomPrevValid = true; }
+    sweep(pax, pay, pbx, pby, ax1, ay1, bx1, by1, BROOM_R, 1.1);
+    pax = ax1; pay = ay1; pbx = bx1; pby = by1;
+  } else broomPrevValid = false;
+  walls();
+}
+
+// The collector swallows what reaches its hole, up to its throughput; the rest queues at the rim.
+function collect(dt) {
+  tokens = Math.min(Math.max(1, col.throughput * 0.2), tokens + col.throughput * dt);
+  const iR = col.intakeR, iR2 = iR * iR;
+  for (let i = N - 1; i >= 0; i--) {
+    const dx = X[i] - col.x, dy = Y[i] - col.y, d2 = dx * dx + dy * dy;
+    if (d2 >= iR2) continue;
+    const d = Math.sqrt(d2) || 1;
+    if (tokens < 1) {                                       // jammed: hold it at the rim
+      X[i] = col.x + dx / d * iR; Y[i] = col.y + dy / d * iR;
+      const vn = (VX[i] * dx + VY[i] * dy) / d;
+      if (vn < 0) { VX[i] -= vn * dx / d; VY[i] -= vn * dy / d; }
+      VX[i] *= 0.6; VY[i] *= 0.6;                           // settle the queue
+      continue;
+    }
+    tokens--;
+    if (NF < MAXF) {
+      FX[NF] = X[i]; FY[NF] = Y[i]; FZ[NF] = R[i];
+      FVX[NF] = VX[i] * 0.3 - dx / d * 110; FVY[NF] = VY[i] * 0.3 - dy / d * 110; FVZ[NF] = 0;
+      FR[NF] = R[i]; FSH[NF] = SH[i]; NF++;
+    }
+    const l = --N;
+    X[i] = X[l]; Y[i] = Y[l]; VX[i] = VX[l]; VY[i] = VY[l];
+    R[i] = R[l]; IM[i] = IM[l]; SH[i] = SH[l]; TY[i] = TY[l];
+    binned++; lamp = 1;
+  }
+}
+
+function updateFalling(dt) {
+  for (let i = NF - 1; i >= 0; i--) {
+    FVZ[i] -= 980 * dt;
+    FX[i] += FVX[i] * dt; FY[i] += FVY[i] * dt; FZ[i] += FVZ[i] * dt;
+    const dx = FX[i] - col.x, dy = FY[i] - col.y, d = Math.hypot(dx, dy), m = Math.max(0, col.intakeR - FR[i]);
+    if (d > m) { FX[i] = col.x + dx / d * m; FY[i] = col.y + dy / d * m; }
+    if (FZ[i] < -PIT_DEPTH + 12) {
+      const l = --NF;
+      FX[i] = FX[l]; FY[i] = FY[l]; FZ[i] = FZ[l]; FVX[i] = FVX[l]; FVY[i] = FVY[l]; FVZ[i] = FVZ[l]; FR[i] = FR[l]; FSH[i] = FSH[l];
+    }
+  }
+}
+
+// Ground regrows wherever there has been no litter nearby for a while.
+function updateGround(dt) {
+  dirty.fill(0);
+  for (let i = 0; i < N; i++) {
+    let gx = (X[i] / GC) | 0, gy = (Y[i] / GC) | 0;
+    if (gx >= GW) gx = GW - 1; if (gy >= GH) gy = GH - 1;
+    dirty[gy * GW + gx] = 1;
+  }
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {     // spread "dirty" two cells sideways…
+    let v = 0;
+    for (let k = Math.max(0, x - 2), e = Math.min(GW - 1, x + 2); k <= e; k++) v |= dirty[y * GW + k];
+    dtmp[y * GW + x] = v;
+  }
+  const up = GROW * dt, down = WILT * dt;
+  for (let y = 0; y < GH; y++) for (let x = 0; x < GW; x++) {     // …and two cells up and down
+    let v = 0;
+    for (let k = Math.max(0, y - 2), e = Math.min(GH - 1, y + 2); k <= e; k++) v |= dtmp[k * GW + x];
+    const c = y * GW + x;
+    const g = v ? Math.max(0, green[c] - down) : Math.min(1, green[c] + up);
+    green[c] = g; greenPix[c] = g * 255;
+  }
+  prog += (binned / total - prog) * Math.min(1, dt * 2);
+}
+
+// ───────────── Rendering (WebGL2) ─────────────
+const canvas = document.getElementById('c');
+const gl = canvas.getContext('webgl2', { alpha: false, antialias: true });
+const LIGHT = norm3([0.45, 0.3, 0.84]);
+
+function norm3(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
+function cross(a, b) { return [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]]; }
+function mix3(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+    const s = gl.createShader(type); gl.shaderSource(s, '#version 300 es\nprecision highp float;\n' + src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) + src);
+    gl.attachShader(p, s);
+  }
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for (let i = 0; i < n; i++) { const name = gl.getActiveUniform(p, i).name; u[name] = gl.getUniformLocation(p, name); }
+  return { p, u };
+}
+const FOG = 'uniform float uFogK; float fogf(float d){ return 1.0 - exp(-d*uFogK); }\n';
+const NOISE = `
+float h(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
+float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f);
+  return mix(mix(h(i), h(i+vec2(1.0,0.0)), f.x), mix(h(i+vec2(0.0,1.0)), h(i+vec2(1.0,1.0)), f.x), f.y); }
+`;
+
+const skyProg = program(`
+layout(location=0) in vec2 aCorner; out vec2 vN;
+void main(){ vN = aCorner; gl_Position = vec4(aCorner, 0.999, 1.0); }`, `
+in vec2 vN; uniform vec3 uF, uR, uU, uHor, uZen, uSun; uniform vec2 uTan; uniform float uProg; out vec4 o;
+void main(){
+  vec3 d = normalize(uF + uR*vN.x*uTan.x + uU*vN.y*uTan.y);
+  vec3 c = mix(uHor, uZen, smoothstep(0.0, 0.55, d.z));
+  float s = max(dot(d, uSun), 0.0);
+  c += vec3(1.0,0.92,0.75)*(pow(s, 900.0)*mix(0.5,1.6,uProg) + pow(s, 10.0)*mix(0.22,0.10,uProg));
+  o = vec4(c, 1.0);
+}`);
+
+// litter: camera-facing quads shaded as lumpy spheres; the pattern turns as a piece moves
+const ballProg = program(`
+layout(location=0) in vec2 aCorner; layout(location=1) in vec4 aI; layout(location=2) in float aSh;
+uniform mat4 uV, uP; out vec2 vQ; out float vSh; out float vDist; out float vRoll;
+void main(){
+  vec4 vc = uV*vec4(aI.xyz,1.0);
+  vc.xy += aCorner*aI.w*1.06;
+  vQ = aCorner*1.06; vSh = aSh; vDist = -vc.z; vRoll = (aI.x+aI.y)/aI.w*0.6;
+  gl_Position = uP*vc;
+}`, FOG + NOISE + `
+in vec2 vQ; in float vSh; in float vDist; in float vRoll; uniform vec3 uL, uSky; out vec4 o;
+void main(){
+  float ty = floor(vSh), sd = fract(vSh);
+  float ra = vRoll + sd*40.0, cr = cos(ra), sr = sin(ra);
+  vec2 q = vec2(cr*vQ.x - sr*vQ.y, sr*vQ.x + cr*vQ.y);
+  float ang = (abs(q.x)+abs(q.y) < 1e-4) ? 0.0 : atan(q.y, q.x);
+  float amp = ty < 0.5 ? 0.16 : (ty < 1.5 ? 0.10 : (ty < 2.5 ? 0.24 : (ty < 3.5 ? 0.05 : 0.20)));
+  float edge = 1.0 - amp*(0.5 + 0.5*sin(ang*3.0 + sd*50.0)*cos(ang*5.0 + sd*90.0));
+  float d = length(vQ)/edge;
+  float al = clamp((1.0-d)/max(fwidth(d),1e-4)+0.5, 0.0, 1.0); if (al <= 0.0) discard;
+  q /= edge;
+  vec3 n = vec3(vQ/edge, sqrt(max(0.0, 1.0-d*d)));
+  vec3 c; float spec = 0.0, amb = 0.40;
+  if (ty < 0.5) {                                   // crumpled paper
+    c = vec3(0.93,0.91,0.85)*(0.9+0.2*sd);
+    vec2 cell = floor(q*2.6 + sd*31.0); float hh = h(cell);
+    n += vec3(hh-0.5, fract(hh*7.3)-0.5, 0.0)*0.7;
+  } else if (ty < 1.5) {                            // crushed can
+    vec3 bc = sd < 0.33 ? vec3(0.80,0.15,0.12) : (sd < 0.66 ? vec3(0.15,0.35,0.75) : vec3(0.15,0.55,0.25));
+    c = mix(vec3(0.72,0.74,0.77), bc, smoothstep(0.47, 0.40, abs(q.y)));
+    n.xy += 0.22*sin(q.x*8.0 + sd*30.0)*vec2(0.6,1.0);
+    spec = 0.7;
+  } else if (ty < 2.5) {                            // balled-up plastic bag
+    c = sd < 0.5 ? vec3(0.90,0.92,0.95) : (sd < 0.8 ? vec3(0.55,0.75,0.90) : vec3(0.93,0.80,0.45));
+    n.xy += vec2(sin(q.x*11.0 + q.y*7.0 + sd*9.0), sin(q.y*13.0 - q.x*5.0))*0.28;
+    spec = 0.4; amb = 0.5;
+  } else if (ty < 3.5) {                            // rotten apple
+    c = mix(vec3(0.62,0.12,0.08), vec3(0.34,0.22,0.08), smoothstep(0.35, 0.7, vn(q*2.5 + sd*20.0)));
+    c = mix(c, vec3(0.12,0.08,0.04), 1.0 - smoothstep(0.10, 0.17, length(q - vec2(0.1,0.45))));
+    spec = 0.25;
+  } else {                                          // foam chunk
+    c = vec3(0.96,0.96,0.94)*(h(floor(q*6.0 + sd*13.0)) > 0.78 ? 0.80 : 1.0);
+    n = mix(n, vec3(0.0,0.0,1.0), 0.25); amb = 0.55;
+  }
+  n = normalize(n);
+  c *= amb + (1.18-amb)*max(dot(n,uL), 0.0);
+  c += vec3(spec)*pow(max(dot(n, normalize(uL+vec3(0.0,0.0,1.0))), 0.0), 28.0);
+  c = mix(c, uSky, fogf(vDist));
+  o = vec4(c, al);
+}`);
+
+const shadowProg = program(`
+layout(location=0) in vec2 aCorner; layout(location=1) in vec4 aI;
+uniform mat4 uVP; out vec2 vQ;
+void main(){
+  float on = step(abs(aI.z-aI.w), 0.5);
+  vQ = aCorner;
+  gl_Position = uVP*vec4(aI.xy + vec2(-0.6,-0.4)*aI.w + aCorner*aI.w*1.8*on, 0.0, 1.0);
+}`, `
+in vec2 vQ; out vec4 o;
+void main(){ float d = length(vQ); o = vec4(0.0, 0.0, 0.0, 0.6*(1.0-smoothstep(0.4, 1.0, d))); }`);
+
+// ground: polluted dirt that turns to grass where the regrowth map says so
+const floorProg = program(`
+layout(location=0) in vec2 aPos; uniform mat4 uVP; out vec2 vW;
+void main(){ vW = aPos; gl_Position = uVP*vec4(aPos, 0.0, 1.0); }`, FOG + NOISE + `
+in vec2 vW; uniform sampler2D uGreen; uniform vec2 uArea; uniform vec4 uCol; uniform vec3 uEye, uSky; uniform float uProg; out vec4 o;
+void main(){
+  vec2 dc = vW - uCol.xy; float dC = length(dc);
+  if (dC < uCol.z) discard;
+  float fw = max(fwidth(vW.x), fwidth(vW.y));
+  float fine = clamp(1.0 - fw/3.0, 0.0, 1.0);
+  float n1 = vn(vW/90.0), n2 = vn(vW/23.0), n3 = mix(0.5, vn(vW/5.0), fine);
+
+  float dOut = length(max(max(-vW, vW-uArea), 0.0));
+  float g = mix(texture(uGreen, clamp(vW/uArea, 0.0, 1.0)).r, uProg*uProg, smoothstep(0.0, 180.0, dOut));
+  g = smoothstep(0.30, 0.70, g + (n2-0.5)*0.35 + (n1-0.5)*0.2);
+
+  vec3 dirt = mix(vec3(0.33,0.29,0.24), vec3(0.43,0.39,0.32), n1)*(0.85 + 0.3*n3);
+  dirt = mix(dirt, vec3(0.15,0.14,0.14), smoothstep(0.60, 0.80, vn(vW/140.0 + 7.3))*0.65);      // oily stains
+  dirt = mix(dirt, vec3(0.50,0.46,0.30), smoothstep(0.70, 0.85, vn(vW/60.0 + 31.0))*0.35);      // dead grass
+  vec3 grass = mix(vec3(0.19,0.44,0.13), vec3(0.40,0.63,0.20), n2)*(0.8 + 0.4*n3);
+  vec3 c = mix(dirt, grass, g);
+
+  vec2 fc = floor(vW/14.0); float fh = h(fc + 3.1);                                             // wildflowers
+  if (g > 0.9 && fh > 0.95 && fw < 2.5) {
+    vec2 fp = fract(vW/14.0) - 0.5 - (vec2(h(fc), h(fc+9.0)) - 0.5)*0.5;
+    vec3 fcol = fh > 0.985 ? vec3(0.95,0.45,0.62) : (fh > 0.968 ? vec3(1.0,0.88,0.28) : vec3(0.97,0.97,0.95));
+    c = mix(c, fcol, 1.0 - smoothstep(0.10, 0.17, length(fp)));
+  }
+
+  float a = atan(dc.y, dc.x);
+  if (dC < uCol.z + 9.0) c = vec3(0.55,0.58,0.60);                                              // collector rim
+  else if (dC < uCol.z + 20.0) c = mix(vec3(0.96,0.78,0.12), vec3(0.13,0.13,0.13), step(0.5, fract(a*7.0/6.2832*2.0)));
+  float ringW = 2.0 + fw;                                                                       // reach marker
+  c = mix(c, vec3(1.0), 0.55*(1.0 - smoothstep(ringW*0.5, ringW, abs(dC-uCol.w)))*step(0.5, fract(a*uCol.w/60.0)));
+
+  c = mix(c, uSky, fogf(length(vec3(vW,0.0)-uEye)));
+  o = vec4(c, 1.0);
+}`);
+
+const boxProg = program(`
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN;
+uniform mat4 uVP, uM; out vec3 vN; out vec3 vWp;
+void main(){ vec4 w = uM*vec4(aPos,1.0); vWp = w.xyz; vN = normalize(mat3(uM)*aN); gl_Position = uVP*w; }`, FOG + `
+in vec3 vN; in vec3 vWp; uniform vec4 uColor; uniform vec3 uLw, uEye, uSky; uniform float uFlat; out vec4 o;
+void main(){
+  vec3 c = uColor.rgb*mix(0.52+0.58*max(dot(normalize(vN),uLw),0.0), 1.0, uFlat);
+  c = mix(c, uSky, fogf(length(vWp-uEye))*(1.0-uFlat));
+  o = vec4(c, uColor.a);
+}`);
+
+// geometry
+const quadBuf = gl.createBuffer();
+gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+const inst = new Float32Array((MAXN + MAXF) * 5), instBuf = gl.createBuffer();
+const ballVAO = gl.createVertexArray(); gl.bindVertexArray(ballVAO);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+gl.bindBuffer(gl.ARRAY_BUFFER, instBuf); gl.bufferData(gl.ARRAY_BUFFER, inst.byteLength, gl.DYNAMIC_DRAW);
+gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 4, gl.FLOAT, false, 20, 0); gl.vertexAttribDivisor(1, 1);
+gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, 20, 16); gl.vertexAttribDivisor(2, 1);
+
+const skyVAO = gl.createVertexArray(); gl.bindVertexArray(skyVAO);
+gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+const FAR = 16000;
+const floorVAO = gl.createVertexArray(); gl.bindVertexArray(floorVAO);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-FAR, -FAR, W + FAR, -FAR, -FAR, H + FAR, W + FAR, H + FAR]), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+
+const cube = [];
+for (const [n, u, v] of [[[1,0,0],[0,1,0],[0,0,1]], [[-1,0,0],[0,0,1],[0,1,0]], [[0,1,0],[0,0,1],[1,0,0]],
+                         [[0,-1,0],[1,0,0],[0,0,1]], [[0,0,1],[1,0,0],[0,1,0]], [[0,0,-1],[0,1,0],[1,0,0]]])
+  for (const [a, b] of [[-1,-1],[1,-1],[1,1],[-1,-1],[1,1],[-1,1]])
+    cube.push((n[0]+u[0]*a+v[0]*b)/2, (n[1]+u[1]*a+v[1]*b)/2, (n[2]+u[2]*a+v[2]*b)/2, n[0], n[1], n[2]);
+const boxVAO = gl.createVertexArray(); gl.bindVertexArray(boxVAO);
+gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(cube), gl.STATIC_DRAW);
+gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 24, 0);
+gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 24, 12);
+gl.bindVertexArray(null);
+
+const greenTex = gl.createTexture();
+gl.bindTexture(gl.TEXTURE_2D, greenTex);
+gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, GW, GH, 0, gl.RED, gl.UNSIGNED_BYTE, greenPix);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+
+// trees around the clearing: bare at first, they leaf out as the place is cleaned
+const trees = [];
+{
+  let s = 12345; const rnd = () => { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; };
+  while (trees.length < 64) {
+    const x = -1300 + rnd() * (W + 2600), y = -1300 + rnd() * (H + 2600);
+    if (x > -110 && x < W + 110 && y > -110 && y < H + 110) continue;
+    trees.push({ x, y, h: 280 + rnd() * 240, w: 20 + rnd() * 16, s: 130 + rnd() * 100, rot: rnd() * 1.5, th: rnd() * 0.9, v: rnd() });
+  }
+}
+
+// camera matrices (column-major)
+const P = new Float32Array(16), V = new Float32Array(16), VP = new Float32Array(16), M = new Float32Array(16);
+let camS = [0, -1, 0], camU = [0, 0, 1];
+function perspective(fovy, aspect, near, far) {
+  const f = 1 / Math.tan(fovy / 2); P.fill(0);
+  P[0] = f / aspect; P[5] = f; P[10] = (far + near) / (near - far); P[11] = -1; P[14] = 2 * far * near / (near - far);
+}
+function lookAlong(e, f) {
+  const s = norm3([f[1], -f[0], 0]), u = cross(s, f); camS = s; camU = u;
+  V[0] = s[0]; V[1] = u[0]; V[2] = -f[0]; V[3] = 0;
+  V[4] = s[1]; V[5] = u[1]; V[6] = -f[1]; V[7] = 0;
+  V[8] = s[2]; V[9] = u[2]; V[10] = -f[2]; V[11] = 0;
+  V[12] = -(s[0]*e[0]+s[1]*e[1]+s[2]*e[2]); V[13] = -(u[0]*e[0]+u[1]*e[1]+u[2]*e[2]); V[14] = f[0]*e[0]+f[1]*e[1]+f[2]*e[2]; V[15] = 1;
+}
+function mul(out, a, b) {
+  for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+    out[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+}
+
+function box(c, ex, ey, ez, sx, sy, sz, col4, flat) {
+  M[0] = ex[0]*sx; M[1] = ex[1]*sx; M[2] = ex[2]*sx; M[3] = 0;
+  M[4] = ey[0]*sy; M[5] = ey[1]*sy; M[6] = ey[2]*sy; M[7] = 0;
+  M[8] = ez[0]*sz; M[9] = ez[1]*sz; M[10] = ez[2]*sz; M[11] = 0;
+  M[12] = c[0]; M[13] = c[1]; M[14] = c[2]; M[15] = 1;
+  gl.uniformMatrix4fv(boxProg.u.uM, false, M);
+  gl.uniform4f(boxProg.u.uColor, col4[0], col4[1], col4[2], col4.length > 3 ? col4[3] : 1);
+  gl.uniform1f(boxProg.u.uFlat, flat ? 1 : 0);
+  gl.drawArrays(gl.TRIANGLES, 0, 36);
+}
+const AX = [1, 0, 0], AY = [0, 1, 0], AZ = [0, 0, 1];
+function abox(cx, cy, cz, sx, sy, sz, c4, flat) { box([cx, cy, cz], AX, AY, AZ, sx, sy, sz, c4, flat); }
+function zbox(cx, cy, cz, rot, sx, sy, sz, c4) { const c = Math.cos(rot), s = Math.sin(rot); box([cx, cy, cz], [c, s, 0], [-s, c, 0], AZ, sx, sy, sz, c4); }
+function rod(p0, p1, thick, c4) {
+  const d = [p1[0]-p0[0], p1[1]-p0[1], p1[2]-p0[2]], len = Math.hypot(d[0], d[1], d[2]);
+  const ex = norm3(d), ey = norm3(cross(AZ, ex)), ez = cross(ex, ey);
+  box([(p0[0]+p1[0])/2, (p0[1]+p1[1])/2, (p0[2]+p1[2])/2], ex, ey, ez, len, thick, thick, c4);
+}
+
+function resize() {
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  canvas.width = Math.round(innerWidth * dpr); canvas.height = Math.round(innerHeight * dpr);
+}
+
+function render(time) {
+  const cw = canvas.width, ch = canvas.height;
+  gl.viewport(0, 0, cw, ch);
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+  const cp = Math.cos(pitch), f3 = [Math.cos(yaw) * cp, Math.sin(yaw) * cp, Math.sin(pitch)];
+  const eye = [px, py, EYE], fov = 75 * Math.PI / 180, aspect = cw / ch;
+  perspective(fov, aspect, 4, 40000); lookAlong(eye, f3); mul(VP, P, V);
+  const Lv = [V[0]*LIGHT[0]+V[4]*LIGHT[1]+V[8]*LIGHT[2], V[1]*LIGHT[0]+V[5]*LIGHT[1]+V[9]*LIGHT[2], V[2]*LIGHT[0]+V[6]*LIGHT[1]+V[10]*LIGHT[2]];
+
+  // the air clears as the place is cleaned: smog → blue sky
+  const hor = mix3([0.63, 0.58, 0.47], [0.76, 0.87, 0.95], prog), zen = mix3([0.47, 0.46, 0.42], [0.27, 0.53, 0.90], prog);
+  const fogK = 0.00036 + (0.00009 - 0.00036) * prog;
+  const setFog = pr => { gl.uniform1f(pr.u.uFogK, fogK); gl.uniform3fv(pr.u.uSky, hor); };
+
+  let o = 0;
+  for (let i = 0; i < N; i++) { inst[o++] = X[i]; inst[o++] = Y[i]; inst[o++] = R[i]; inst[o++] = R[i]; inst[o++] = SH[i]; }
+  for (let i = 0; i < NF; i++) { inst[o++] = FX[i]; inst[o++] = FY[i]; inst[o++] = FZ[i]; inst[o++] = FR[i]; inst[o++] = FSH[i]; }
+  const count = N + NF;
+  gl.bindBuffer(gl.ARRAY_BUFFER, instBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, inst.subarray(0, count * 5));
+  gl.bindTexture(gl.TEXTURE_2D, greenTex);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GW, GH, gl.RED, gl.UNSIGNED_BYTE, greenPix);
+
+  // sky
+  gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+  gl.useProgram(skyProg.p); gl.bindVertexArray(skyVAO);
+  gl.uniform3fv(skyProg.u.uF, f3); gl.uniform3fv(skyProg.u.uR, camS); gl.uniform3fv(skyProg.u.uU, camU);
+  gl.uniform3fv(skyProg.u.uHor, hor); gl.uniform3fv(skyProg.u.uZen, zen); gl.uniform3fv(skyProg.u.uSun, LIGHT);
+  gl.uniform2f(skyProg.u.uTan, Math.tan(fov / 2) * aspect, Math.tan(fov / 2)); gl.uniform1f(skyProg.u.uProg, prog);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  // ground
+  gl.enable(gl.DEPTH_TEST);
+  gl.useProgram(floorProg.p); gl.bindVertexArray(floorVAO);
+  gl.uniformMatrix4fv(floorProg.u.uVP, false, VP);
+  gl.uniform1i(floorProg.u.uGreen, 0); gl.uniform2f(floorProg.u.uArea, W, H);
+  gl.uniform4f(floorProg.u.uCol, col.x, col.y, col.intakeR, col.suctionR);
+  gl.uniform3fv(floorProg.u.uEye, eye); gl.uniform1f(floorProg.u.uProg, prog); setFog(floorProg);
+  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+
+  // shadows straight onto the ground
+  gl.disable(gl.DEPTH_TEST); gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.useProgram(shadowProg.p); gl.bindVertexArray(ballVAO);
+  gl.uniformMatrix4fv(shadowProg.u.uVP, false, VP);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+  gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST);
+
+  // scenery
+  gl.useProgram(boxProg.p); gl.bindVertexArray(boxVAO);
+  gl.uniformMatrix4fv(boxProg.u.uVP, false, VP);
+  gl.uniform3fv(boxProg.u.uLw, LIGHT); gl.uniform3fv(boxProg.u.uEye, eye); setFog(boxProg);
+
+  const wood = [0.47, 0.35, 0.23], FO = 14;                                 // fence
+  for (let x = 0; x <= W; x += 200) { abox(x, -FO, 48, 11, 11, 96, wood); abox(x, H + FO, 48, 11, 11, 96, wood); }
+  for (let y = 200; y < H; y += 200) { abox(-FO, y, 48, 11, 11, 96, wood); abox(W + FO, y, 48, 11, 11, 96, wood); }
+  for (const z of [42, 78]) {
+    abox(W / 2, -FO, z, W + 2 * FO, 4, 10, wood); abox(W / 2, H + FO, z, W + 2 * FO, 4, 10, wood);
+    abox(-FO, H / 2, z, 4, H + 2 * FO, 10, wood); abox(W + FO, H / 2, z, 4, H + 2 * FO, 10, wood);
+  }
+
+  for (const t of trees) {                                                  // trees
+    const life = Math.max(0, Math.min(1, (prog * 1.6 - t.th) / 0.45));
+    abox(t.x, t.y, t.h * 0.5, t.w, t.w, t.h, mix3([0.30, 0.27, 0.25], [0.40, 0.28, 0.17], life));
+    const leaf = mix3([0.33, 0.28, 0.23], [0.14, 0.40 + 0.14 * t.v, 0.15], life);
+    for (let k = 0; k < 3; k++) {
+      const sz = t.s * (1 - 0.27 * k) * (0.22 + 0.78 * life);
+      zbox(t.x, t.y, t.h * (0.52 + 0.2 * k), t.rot + k * 0.7, sz, sz, t.h * 0.24 * (0.25 + 0.75 * life), leaf);
+    }
+  }
+
+  // collector: pit under the hole, mast with a lamp
+  const iR = col.intakeR, pitC = [0.09, 0.11, 0.12], pz = -PIT_DEPTH / 2 - 0.5, sq = iR * 2 + 24;
+  abox(col.x, col.y, -PIT_DEPTH - 5, sq, sq, 10, [0.03, 0.04, 0.04]);
+  abox(col.x - iR - 6, col.y, pz, 12, sq, PIT_DEPTH, pitC); abox(col.x + iR + 6, col.y, pz, 12, sq, PIT_DEPTH, pitC);
+  abox(col.x, col.y - iR - 6, pz, sq, 12, PIT_DEPTH, pitC); abox(col.x, col.y + iR + 6, pz, sq, 12, PIT_DEPTH, pitC);
+  const mx0 = col.x + iR + 30;
+  abox(mx0, col.y, 10, 26, 26, 20, [0.30, 0.33, 0.36]);
+  abox(mx0, col.y, 135, 8, 8, 230, [0.62, 0.65, 0.68]);
+  lamp *= 0.92;
+  abox(mx0, col.y, 262, 26, 26, 24, mix3([0.10, 0.45, 0.22], [0.45, 1.0, 0.55], Math.min(1, lamp + 0.25)), true);
+
+  // litter
+  gl.useProgram(ballProg.p); gl.bindVertexArray(ballVAO);
+  gl.uniformMatrix4fv(ballProg.u.uV, false, V); gl.uniformMatrix4fv(ballProg.u.uP, false, P);
+  gl.uniform3fv(ballProg.u.uL, Lv); setFog(ballProg);
+  gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+  gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, count);
+  gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+
+  // the tool in your hands, and moving air
+  gl.useProgram(boxProg.p); gl.bindVertexArray(boxVAO);
+  const cy = Math.cos(yawSim), sy = Math.sin(yawSim), F = [cy, sy, 0], Rt = [sy, -cy, 0];
+  const at = (f, r, z) => [px + F[0] * f + Rt[0] * r, py + F[1] * f + Rt[1] * r, z];
+  if (tool === BROOM) {
+    liftVis += ((broomDown ? 0 : 1) - liftVis) * 0.35;
+    const lz = liftVis * 16, reach = BROOM_REACH + thrust;
+    const l = Math.min(1, load / (BROOM_LOAD_K * 2));
+    box(at(reach, 0, 5 + lz), F, Rt, AZ, BROOM_R * 2, broomHalf * 2, 10, [0.88 + 0.08 * l, 0.68 - 0.35 * l, 0.25 - 0.05 * l]);
+    box(at(reach - 1, 0, 12.5 + lz), F, Rt, AZ, BROOM_R * 2 + 4, broomHalf * 2 + 2, 5, [0.45, 0.29, 0.16]);
+    rod(at(reach - 1, 0, 14 + lz), at(18, 26, 108), 3.4, [0.60, 0.42, 0.24]);
+  } else {
+    const tilt = norm3([F[0], F[1], -0.16]), ey = Rt, ez = cross(ey, tilt);
+    box(at(42, 27, 100), tilt, ey, ez, 52, 17, 20, [0.91, 0.46, 0.17]);
+    box(at(80, 27, 93), tilt, ey, ez, 46, 9, 9, [0.16, 0.17, 0.19]);
+  }
+  gl.enable(gl.BLEND); gl.depthMask(false);
+  if (tool === BLOWER && acting) {
+    const half = Math.acos(BLOW_COS);
+    for (let k = 0; k < 22; k++) {
+      const ph = (time * 0.0024 + k * 0.371) % 1, a = (((k * 0.618) % 1) * 2 - 1) * half * 0.9;
+      const d0 = 10 + ph * (BLOW_RANGE - 60), ca = Math.cos(yawSim + a), sa = Math.sin(yawSim + a);
+      const z = 6 + ((k * 0.283) % 1) * 30 * (1 - ph * 0.6);
+      box([px + cy * NOZZLE + ca * d0, py + sy * NOZZLE + sa * d0, z], [ca, sa, 0], [-sa, ca, 0], AZ, 46, 1.3, 1.3, [1, 1, 1, 0.5 * (1 - ph)], true);
+    }
+  }
+  suckVis += ((suckCount > 0 ? 1 : 0.25) - suckVis) * 0.08;
+  for (let k = 0; k < 18; k++) {                                            // air spiralling into the collector
+    const ph = (time * 0.0011 + k * 0.371) % 1, rad = iR + (1 - ph) * (col.suctionR - iR);
+    const a = k * 2.399 + ph * 1.6, ca = Math.cos(a), sa = Math.sin(a), ta = a + Math.PI * 0.5 + 0.9;
+    box([col.x + ca * rad, col.y + sa * rad, 4 + ((k * 0.283) % 1) * 22 * (1 - ph)], [Math.cos(ta), Math.sin(ta), 0], [-Math.sin(ta), Math.cos(ta), 0], AZ,
+        34, 1.2, 1.2, [1, 1, 1, 0.45 * suckVis * Math.sin(ph * Math.PI)], true);
+  }
+  gl.depthMask(true); gl.disable(gl.BLEND);
+  gl.bindVertexArray(null);
+}
+
+// ───────────── Input ─────────────
+const startEl = document.getElementById('start');
+let locked = false;
+function requestLock() { const p = canvas.requestPointerLock && canvas.requestPointerLock(); if (p && p.catch) p.catch(() => {}); }
+startEl.addEventListener('click', () => { startEl.classList.add('hidden'); requestLock(); });
+document.addEventListener('pointerlockchange', () => {
+  locked = document.pointerLockElement === canvas;
+  if (!locked) { acting = false; liftHeld = false; startEl.classList.remove('hidden'); }
+  else startEl.classList.add('hidden');
+});
+canvas.addEventListener('mousedown', e => {
+  if (!locked) { requestLock(); return; }
+  if (e.button === 0) acting = true; else if (e.button === 2) liftHeld = true;
+});
+window.addEventListener('mouseup', e => { if (e.button === 0) acting = false; else if (e.button === 2) liftHeld = false; });
+window.addEventListener('mousemove', e => {
+  if (!locked) return;
+  yaw -= e.movementX * 0.0022;
+  pitch = Math.max(-1.45, Math.min(1.2, pitch - e.movementY * 0.0022));
+});
+canvas.addEventListener('contextmenu', e => e.preventDefault());
+
+const $ = id => document.getElementById(id);
+const bBroom = $('bBroom'), bBlower = $('bBlower');
+function setTool(t) { tool = t; bBroom.classList.toggle('on', t === BROOM); bBlower.classList.toggle('on', t === BLOWER); }
+bBroom.onclick = () => setTool(BROOM); bBlower.onclick = () => setTool(BLOWER);
+const sCount = $('sCount');
+sCount.oninput = () => { $('oCount').textContent = sCount.value; spawn(+sCount.value); };
+$('sWidth').oninput = e => { $('oWidth').textContent = e.target.value; broomHalf = +e.target.value / 2; };
+$('sSuck').oninput = e => { $('oSuck').textContent = e.target.value; col.suctionR = +e.target.value; };
+$('sRate').oninput = e => { $('oRate').textContent = e.target.value; col.throughput = +e.target.value; };
+$('bReset').onclick = () => spawn(+sCount.value);
+for (const el of document.querySelectorAll('header button, header input')) el.addEventListener('keydown', e => e.preventDefault());
+window.addEventListener('keydown', e => {
+  keys[e.code] = true;
+  if (e.code === 'Space') { acting = true; e.preventDefault(); }
+  else if (e.code === 'Digit1') setTool(BROOM);
+  else if (e.code === 'Digit2') setTool(BLOWER);
+  else if (e.code === 'KeyR') spawn(+sCount.value);
+  else if (e.code.startsWith('Arrow')) e.preventDefault();
+});
+window.addEventListener('keyup', e => { keys[e.code] = false; if (e.code === 'Space') acting = false; });
+window.addEventListener('blur', () => { for (const k in keys) keys[k] = false; acting = false; liftHeld = false; });
+window.addEventListener('resize', resize);
+
+// ───────────── Loop ─────────────
+const stFps = $('stFps'), stPhys = $('stPhys'), stLive = $('stLive'), stBin = $('stBin');
+let last = performance.now(), acc = 0, fpsAvg = 60, physAvg = 0, tick = 0;
+function frame(t) {
+  const ft = Math.min(0.05, (t - last) / 1000); last = t; acc += ft;
+  yaw += ((keys.ArrowLeft ? 1 : 0) - (keys.ArrowRight ? 1 : 0)) * 2.2 * ft;
+  pitch = Math.max(-1.45, Math.min(1.2, pitch + ((keys.ArrowUp ? 1 : 0) - (keys.ArrowDown ? 1 : 0)) * 1.4 * ft));
+  let n = Math.floor(acc / DT);
+  if (n > 4) { n = 4; acc = 0; } else acc -= n * DT;
+  const t0 = performance.now();
+  for (let s = 0; s < n; s++) step(n - s);
+  collect(ft);
+  updateGround(ft);
+  physAvg += (performance.now() - t0 - physAvg) * 0.05;
+  if (ft > 0) fpsAvg += (1 / ft - fpsAvg) * 0.05;
+  updateFalling(ft);
+  render(t);
+  if (++tick % 12 === 0) {
+    stFps.textContent = fpsAvg.toFixed(0); stPhys.textContent = physAvg.toFixed(2);
+    stLive.textContent = N; stBin.textContent = Math.round(binned / total * 100) + '%';
+  }
+  requestAnimationFrame(frame);
+}
+
+// Test hooks. __bench times raw physics steps while walking the broom around;
+// packed = true puts everything in one dense heap and ploughs through it (the worst case).
+window.__set = o => {
+  if ('x' in o) px = ppx = o.x; if ('y' in o) py = ppy = o.y;
+  if ('yaw' in o) yaw = yawSim = o.yaw; if ('pitch' in o) pitch = o.pitch;
+  if ('tool' in o) setTool(o.tool); if ('acting' in o) acting = o.acting;
+  if ('keys' in o) { for (const k in keys) keys[k] = false; for (const k of o.keys) keys[k] = true; }
+  if ('clear' in o) { binned += N; N = 0; }                 // pretend everything was collected
+  broomPrevValid = false;
+  let gsum = 0; for (let i = 0; i < green.length; i++) gsum += green[i];
+  return { x: Math.round(px), y: Math.round(py), live: N, binned, prog: +prog.toFixed(2), green: +(gsum / green.length).toFixed(2), inReach: suckCount };
+};
+window.__bench = (count = 3000, steps = 360, packed = false) => {
+  spawn(count); setTool(BROOM); acting = false; liftHeld = false;
+  const cx = packed ? 800 : W / 2, rx = packed ? 330 : 750, ry = packed ? 280 : 420;
+  if (packed) {
+    const rad = Math.sqrt(count) * 8;
+    for (let i = 0; i < N; i++) { const a = Math.random() * 6.283, d = Math.sqrt(Math.random()) * rad; X[i] = cx + Math.cos(a) * d; Y[i] = H / 2 + Math.sin(a) * d; }
+    for (let k = 0; k < 60; k++) { buildGrid(); solve(1); walls(); }
+  }
+  const pos = i => [cx + Math.sin(i / 60) * rx, H / 2 + Math.cos(i / 43) * ry];
+  [px, py] = pos(0); ppx = px; ppy = py; broomPrevValid = false;
+  const t0 = performance.now();
+  for (let i = 1; i <= steps; i++) {
+    const [nx, ny] = pos(i);
+    yaw = yawSim = Math.atan2(ny - py, nx - px); px = nx; py = ny;
+    step(1); collect(DT);
+  }
+  const ms = (performance.now() - t0) / steps;
+  return { count, packed, msPerStep: +ms.toFixed(3), msPerFrameAt60: +(ms * 2).toFixed(3) };
+};
+
+resize();
+spawn(+sCount.value);
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sweep: sound audition</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; padding: 28px; background: #1d1a15; color: #ece4d3; font: 15px/1.5 system-ui, sans-serif; }
+  main { max-width: 860px; margin: 0 auto; }
+  h1 { font-size: 22px; margin: 0 0 4px; } h2 { font-size: 15px; margin: 26px 0 8px; color: #d9b36a; }
+  p { margin: 0 0 8px; color: #b8ad98; }
+  .row { display: flex; flex-wrap: wrap; gap: 8px; }
+  button { font: inherit; color: inherit; background: #38322a; border: 1px solid #554c3f; border-radius: 6px; padding: 7px 13px; cursor: pointer; }
+  button:hover { background: #474035; } button:focus-visible, input:focus-visible { outline: 2px solid #d9b36a; outline-offset: 2px; }
+  button[aria-pressed=true] { background: #d9b36a; color: #1d1a15; border-color: #d9b36a; }
+  label { display: grid; grid-template-columns: 210px 1fr 84px; gap: 14px; align-items: center; padding: 3px 0; }
+  input[type=range] { width: 100%; accent-color: #d9b36a; } output { text-align: right; font-variant-numeric: tabular-nums; }
+  #meter { height: 12px; background: #38322a; border-radius: 3px; position: relative; overflow: hidden; }
+  #rms { position: absolute; inset: 0 auto 0 0; background: #7fa35c; width: 0; } #peak { position: absolute; top: 0; bottom: 0; width: 2px; background: #ece4d3; left: 0; }
+  #numbers { font-variant-numeric: tabular-nums; } .stick { position: sticky; top: 0; background: #1d1a15; padding: 10px 0; z-index: 1; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Sound audition</h1>
+  <p>Every sound in the game, on its own. The first click starts the audio.</p>
+  <div class="stick">
+    <div class="row"><button id="mute" aria-pressed="false">Mute (M)</button><button id="ambience" aria-pressed="false">Ambience</button><button id="round" aria-pressed="false">Play a 30-second round</button></div>
+    <p id="numbers" style="margin-top:8px">peak – · average –</p>
+    <div id="meter"><div id="rms"></div><div id="peak"></div></div>
+  </div>
+  <h2>Moments</h2><div class="row" id="moments"></div>
+  <h2>Pieces swallowed in a row</h2><div class="row" id="streams"></div>
+  <h2>Single grains and steps</h2><div class="row" id="grains"></div>
+  <h2>Heard from the forest</h2><div class="row" id="far"></div>
+  <h2>Continuous sounds</h2>
+  <p>Raise a slider to hear it. Restoration changes the ambience (when that is on) and the ground under broom and boots.</p>
+  <div id="sliders"></div>
+</main>
+<script type="module">
+import { createAudio } from './engine.js';
+import { TYPES } from '../sim.js';
+
+const $ = id => document.getElementById(id);
+const lerp = (a, b, t) => a + (b - a) * Math.min(1, Math.max(0, t));
+
+// ───────────── A made-up round, fed through the real director ─────────────
+// A whole game squeezed into 30 seconds: push, flick, collect, buy, plant, push again, cleared, won.
+export function scriptedRound(random = Math.random) {
+  const N0 = 120, W = 1500, H = 1000, X = new Float32Array(N0), Y = new Float32Array(N0), SH = new Float32Array(N0);
+  const share = TYPES.map(t => t.share), type = () => { let u = random(), k = 0; while (k < 4 && u > share[k]) u -= share[k++]; return k; };
+  for (let i = 0; i < N0; i++) { X[i] = 400 + random() * 60; Y[i] = 460 + random() * 80; SH[i] = type() + random() * 0.98; }
+  const greenPix = new Uint8Array(60 * 40), FSH = new Float32Array(64), fellAt = [];
+  const s = { t: 0, N: N0, NF: 0, x: 200, yaw: 0, down: false, thrust: 0, load: 0, prog: 0.04, suck: 0.25, restoration: 100, scrap: 0, organic: 0, message: '', cleared: false, binned: 0 };
+  const planted = [0, 0, 0], levels = { width: 0, cap: 0, flick: 0, walk: 0, reach: 0, rate: 0 };
+  const view = { W, H, GW: 60, GH: 40, greenPix, col: { x: 1180, y: 500 }, X, Y, SH, FSH, get N() { return s.N; }, get NF() { return s.NF; },
+    player: { get x() { return s.x; }, y: 500, get yaw() { return s.yaw; }, get yawSim() { return s.yaw; } },
+    broom: { get down() { return s.down; }, get thrust() { return s.thrust; }, halfWidth: 24, get load() { return s.load; } },
+    get prog() { return s.prog; }, get suckVis() { return s.suck; } };
+  const economy = { planted, round: 1, rate: 60, get scrap() { return s.scrap; }, get organic() { return s.organic; }, get restoration() { return s.restoration; }, get won() { return s.restoration >= 2500; }, get message() { return s.message; }, get cleared() { return s.cleared; }, get binned() { return s.binned; } };
+  // [start, end, value at start, value at end]
+  const walk = [[0.4, 2.4, 190], [3, 6.4, 170], [7.2, 9.3, 150], [15, 16.1, -160], [17.3, 18.2, -150], [19, 21, 200]];
+  const downs = [[2.8, 6.4], [7, 9.3], [18.8, 21]], swallow = [[9.7, 12.7, 6], [21.3, 23, 12]];
+  const once = [[13.7, () => { s.scrap -= 8; levels.width++; }], [14.4, () => { s.message = 'not enough'; }], [14.7, () => { s.message = ''; }], [16.4, () => { planted[0]++; s.organic -= 6; }], [17.1, () => { planted[1]++; s.organic -= 6; }],
+    [18.4, () => { planted[2]++; s.organic -= 6; }], [23.5, () => { s.N = 0; s.cleared = true; }], [25.6, () => { s.restoration = 2500; }]];
+  let done = 0, owed = 0;
+  return { view, economy, levels, duration: 30, step(dt) {
+    const a = s.t, t = s.t = a + dt; let speed = 0;
+    for (const [b, e, v] of walk) if (t > b && t < e) speed = v * Math.min(1, (t - b) * 5, (e - t) * 6 + 0.3);
+    s.x += speed * dt; s.down = false; s.thrust = 0; let since = 9;
+    for (const [b, e] of downs) {
+      if (t >= b && t < e + 0.14) s.down = true;
+      if (t >= e && t < e + 0.38) { const u = (t - e) / 0.14, v = (t - e - 0.14) / 0.24; s.thrust = Math.max(0.01, u < 1 ? 38 * u * (2 - u) : 38 * (1 - v * v * (3 - 2 * v))); }
+      if (t >= e) since = t - e;
+    }
+    const heap = Math.floor(lerp(3, 45, (t - 2.8) / 5)), pushing = s.down && s.thrust === 0, v = pushing ? Math.abs(speed) : since < 0.8 ? 420 * Math.exp(-5 * since) : 0;
+    s.load += ((pushing ? lerp(0.1, 0.8, heap / 45) : 0) - s.load) * Math.min(1, dt * 6);
+    for (let i = 0; i < Math.min(heap, s.N); i++) X[i] += v * dt * (0.7 + 0.6 * ((i * 0.37) % 1));
+    let taking = false;
+    for (const [b, e, rate] of swallow) if (t > b && t < e) { taking = true; owed += rate * dt; while (owed >= 1) { owed--; const k = type(); FSH[s.NF++] = k + random() * 0.98; fellAt.push(t); s.binned++; s.restoration++; if (TYPES[k].organic) s.organic += TYPES[k].coin; else s.scrap += TYPES[k].coin; s.N--; } }
+    while (fellAt.length && t - fellAt[0] > 0.4) { fellAt.shift(); FSH.copyWithin(0, 1, s.NF); s.NF--; }
+    s.suck += ((taking || (t > 9.4 && t < 12.9) ? 1 : 0.25) - s.suck) * Math.min(1, dt * 5);
+    s.prog = t < 13 ? lerp(0.04, 0.2, t / 13) : t < 19 ? lerp(0.2, 0.5, (t - 13) / 6) : lerp(0.5, 1, (t - 19) / 6.6);
+    s.restoration = t >= 25.6 ? 2500 : Math.min(2499, Math.max(s.restoration, s.prog * 2500)); greenPix.fill(s.prog * 255);
+    while (done < once.length && t >= once[done][0]) once[done++][1]();
+  } };
+}
+// A hand-made director frame for the sliders and the measurements
+export function frameOf(o = {}) {
+  const m = o.movingPieces || 0;
+  return { events: [], pushSpeed: 0, walkSpeed: 0, load: 0, suction: 0, prog: 0, movingPieces: 0, suctionDist: 100, suctionPan: 0, headGreen: o.prog || 0, footGreen: o.prog || 0, movingMix: Float32Array.from(TYPES, t => t.share * m), ...o };
+}
+window.__audition = { createAudio, scriptedRound, frameOf };
+
+// ───────────── The page ─────────────
+let audio = createAudio(), ambience = false, muted = false, round = null, analyser = null, tapped = null, stream = null;
+audio.setAmbience(false);
+window.__audition.audio = () => audio;
+const wake = () => audio.resume();
+document.addEventListener('pointerdown', wake); document.addEventListener('keydown', wake); document.addEventListener('click', wake, true);
+
+const button = (box, label, act) => { const b = document.createElement('button'); b.textContent = label; b.addEventListener('click', act); $(box).append(b); return b; };
+const ev = (type, o) => ({ type, strength: 1, litter: 0, organic: true, kind: 0, afterFlick: false, ...o });
+for (const [label, type, o] of [['Broom down', 'sweep-down'], ['Broom lifted', 'sweep-lift'], ['Flick, weak', 'flick', { strength: 0.2 }], ['Flick, first broom', 'flick', { strength: 0.44 }], ['Flick, strong', 'flick'],
+  ['Swallowed: paper or apple', 'banked'], ['Swallowed: can, bag or foam', 'banked', { organic: false, litter: 1 }], ['Upgrade bought', 'bought'], ['Planted a flower patch', 'planted'], ['Planted a bush', 'planted', { kind: 1 }], ['Planted a tree', 'planted', { kind: 2 }],
+  ['Refused', 'refused'], ['Clearing cleaned', 'cleared'], ['Fully restored', 'won'], ['New mess arrives', 'mess-arrived']]) button('moments', label, () => audio.play(ev(type, o)));
+for (const [label, rate, n] of [['6 per second (start)', 6, 18], ['15 per second', 15, 45], ['20 per second', 20, 100]]) button('streams', label, () => { stream = { rate, left: n, owed: 1 }; });
+TYPES.forEach((t, k) => button('grains', t.name, () => audio.knock(k)));
+button('grains', 'step on mud', () => audio.step(0)); button('grains', 'step on grass', () => audio.step(1));
+for (const k of ['clank', 'crow', 'chirper', 'cuckoo', 'triller', 'warbler', 'bee']) button('far', k, () => audio.far(k));
+
+const sliders = {};
+for (const [key, label, max, start, unit] of [['pushSpeed', 'Broom speed on the ground', 550, 0, ' cm/s'], ['load', 'Load on the broom', 1, 0, ''], ['movingPieces', 'Pieces moving', 80, 0, ''], ['walkSpeed', 'Walking speed', 350, 0, ' cm/s'],
+  ['suction', 'Collector suction', 1, 0, ''], ['suctionDist', 'Distance to the collector', 1200, 100, ' cm'], ['suctionPan', 'Collector: left to right', 1, 0, ''], ['prog', 'Restoration', 1, 0, '']]) {
+  const l = document.createElement('label'), i = document.createElement('input'), o = document.createElement('output'), show = () => { o.textContent = (max > 1 ? Math.round(i.value) : (+i.value).toFixed(2)) + unit; };
+  i.type = 'range'; i.min = key === 'suctionPan' ? -1 : 0; i.max = max; i.step = max > 1 ? 1 : 0.01; i.value = start; i.id = key; i.addEventListener('input', show); show();
+  const s = document.createElement('span'); s.textContent = label; l.append(s, i, o); $('sliders').append(l); sliders[key] = i;
+}
+function press(id, on) { $(id).setAttribute('aria-pressed', on); }
+function toggleMute() { muted = !muted; audio.setMuted(muted); press('mute', muted); }
+$('mute').addEventListener('click', toggleMute); document.addEventListener('keydown', e => { if (e.code === 'KeyM' && !e.repeat) toggleMute(); });
+$('ambience').addEventListener('click', () => { ambience = !ambience; audio.setAmbience(ambience || !!round); press('ambience', ambience); });
+function endRound() { round = null; press('round', false); $('round').textContent = 'Play a 30-second round'; swap(); }
+function swap(levels) { audio.dispose(); tapped = null; audio = createAudio(levels ? { levels } : {}); audio.setMuted(muted); audio.setAmbience(ambience || !!levels); audio.resume(); }   // a fresh engine and director
+$('round').addEventListener('click', () => { if (round) { endRound(); return; } round = scriptedRound(); swap(round.levels); press('round', true); });
+
+const wave = new Float32Array(2048); let last = performance.now(), hold = 0, avg = 0, shown = 0;
+const db = v => (v > 1e-5 ? (20 * Math.log10(v)).toFixed(1) + ' dB' : 'silent'), width = v => Math.max(0, 100 + 20 * Math.log10(Math.max(1e-5, v)) * 100 / 60);
+requestAnimationFrame(function tick(t) {
+  requestAnimationFrame(tick); const dt = Math.max(0, Math.min(0.05, (t - last) / 1000)); last = t;
+  if (round) { round.step(dt); audio.update(round.view, round.economy, dt); if (round.view && round.economy) { shown += dt; if (shown > 0.25) { shown = 0; $('round').textContent = `Stop (${Math.max(0, Math.ceil(round.duration - (round.t = (round.t || 0) + 0.25)))} s left)`; } } if (round && round.t > round.duration + 2) endRound(); }
+  else {
+    const f = frameOf({ prog: +sliders.prog.value, movingPieces: +sliders.movingPieces.value }); for (const k in sliders) f[k] = +sliders[k].value;
+    if (stream) { stream.owed += stream.rate * dt; while (stream.owed >= 1 && stream.left) { stream.owed--; stream.left--; const organic = Math.random() < 0.45; f.events.push(ev('banked', { organic, litter: organic ? 0 : 1 })); } if (!stream.left) stream = null; }
+    audio.run(f, dt);
+  }
+  if (audio.context && tapped !== audio) { tapped = audio; analyser = audio.context.createAnalyser(); analyser.fftSize = 2048; audio.output.connect(analyser); }
+  if (analyser) {
+    analyser.getFloatTimeDomainData(wave); let p = 0, s = 0; for (const v of wave) { p = Math.max(p, Math.abs(v)); s += v * v; }
+    if (muted) p = s = 0; hold = Math.max(p, hold * Math.exp(-dt * 1.5)); avg += (s / wave.length - avg) * Math.min(1, dt * 5);
+    $('peak').style.left = `${Math.min(99.5, width(hold))}%`; $('rms').style.width = `${width(Math.sqrt(avg))}%`; $('numbers').textContent = `peak ${db(hold)} · average ${db(Math.sqrt(avg))} · ${audio.stats().voices} voices, ${audio.stats().nodes} nodes`;
+  }
+});
+</script>
+</body>
+</html>

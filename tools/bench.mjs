@@ -75,7 +75,7 @@ async function main() {
     } finally { await page.close(); }
   }
   for (let i = 0; i < +a.load; i++) {
-    const page = await openPage(`${base}/${a.extra ? '?' + a.extra : ''}`, { width: 1512, height: 982, scale: 2, before: WATCH });
+    const page = await openPage(`${base}/?run${a.extra ? '&' + a.extra : ''}`, { width: 1512, height: 982, scale: 2, before: WATCH });
     try {
       await page.sleep(6000);
       const L = await page.evaluate('window.__load'), blocks = L.blocks.filter(b => b[1] > 50);

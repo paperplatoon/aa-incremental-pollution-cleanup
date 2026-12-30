@@ -57,6 +57,7 @@ const ART = {
   },
   confetti: {                              // the round is cleared
     count: 260, near: 0.6, nearR: [110, 560], nearYaw: 0.95,           // pieces; share of them before the player, cm from the player, radians either side
+    zIndoors: [150, 265],                  // where they start, under a ceiling
     z: [150, 390], fall: [62, 100], sway: 16, stagger: 1.1, life: [3.2, 4.2], size: [2.6, 4.4], out: 0.5,   // cm, cm/s, cm, s over which they start, s, half length cm, s of fading
     leaf: [srgb(0.50, 0.33, 0.16), srgb(0.62, 0.45, 0.20), srgb(0.38, 0.25, 0.15)],
     petal: [srgb(0.95, 0.58, 0.70), srgb(0.98, 0.86, 0.45), srgb(0.96, 0.94, 0.90)],
@@ -284,8 +285,9 @@ void main(){
       sparks.add(x, y, 1.2, t0 + when + Math.random() * 0.45, 0, 0, 0, between(V.glintLife), V.glintColor, KIND.GLINT, between(V.glintSize), 0, 0, V.glintBright);
     }
   }
-  function bought() {
-    const B = A.buy, m = layout.mastPos();
+  function bought(view) {
+    const at = view.collector; if (at.carried) return;                                         // no mast in the world
+    const B = A.buy, K = layout.collector, d = K.intakeR + K.mast.gap, m = { x: at.x + Math.cos(at.yaw) * d, y: at.y + Math.sin(at.yaw) * d };
     for (let i = share(B.count); i > 0; i--) {
       const a = Math.random() * TAU, v = between(B.speed), c = Math.cos(a), s = Math.sin(a);
       sparks.add(m.x + c * 3, m.y + s * 3, between(B.z), clock + Math.random() * 0.06, c * v, s * v, B.up * (Math.random() * 1.4 - 0.2), between(B.life), scaled(B.color, B.bright), KIND.SPARK, B.width, 0, 0, 1);
@@ -293,7 +295,7 @@ void main(){
   }
   let swept = 1;                           // share of the confetti still showing
   function cleared(view) {
-    const F = A.confetti, p = view.player; swept = 1;
+    const F = layout.ceiling ? { ...A.confetti, z: A.confetti.zIndoors } : A.confetti, p = view.player; swept = 1;
     for (let i = share(F.count); i > 0; i--) {
       let x, y;
       if (Math.random() < F.near) { const a = p.yaw + (Math.random() * 2 - 1) * F.nearYaw, d = between(F.nearR); x = p.x + Math.cos(a) * d; y = p.y + Math.sin(a) * d; }
@@ -325,7 +327,7 @@ void main(){
       }
       const now = steps(view.prog); if (now > reached) milestone(view);
       reached = view.prog < (A.wave.at[reached - 1] || 0) - 0.1 ? now : Math.max(reached, now);      // hovering round a threshold fires once
-      if (E && E.scrap < scrap) bought();
+      if (E && E.scrap < scrap) bought(view);
       if (view.N === 0 && view.NF === 0 && lastN + lastNF > 0 && !(view.vac && view.vac.load)) cleared(view);
     } else if (fresh) reached = steps(view.prog);
     if (dt > 0) jets(view, dt);
@@ -338,7 +340,7 @@ void main(){
     if (G) { ghostKind = G.kind; ghostGreen = G.greenR || 0; }
   }
   function preview(view, dt) {
-    const P = A.ghost, G = view.ghost || null, k = dt > 0 ? 1 - Math.exp(-P.fade * dt) : 1;
+    const P = A.ghost, G = !layout.ceiling && view.ghost || null, k = dt > 0 ? 1 - Math.exp(-P.fade * dt) : 1;
     if (!G && ghostA < 0.01) { ghostA = 0; ghost.rewind(); return; }
     if (G) {
       const r = G.greenR || A.plant.greenR[G.kind] || A.plant.greenR[0];

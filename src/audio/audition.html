@@ -113,13 +113,13 @@ for (const [label, type, o] of [['Broom down', 'sweep-down'], ['Broom lifted', '
   ['Refused', 'refused'], ['Clearing cleaned', 'cleared'], ['Fully restored', 'won'], ['New mess arrives', 'mess-arrived'],
   ['Tool: to the broom', 'tool-swap', { kind: 0 }], ['Tool: to the blower', 'tool-swap', { kind: 1 }], ['Gate prompt, open', 'gate-prompt'], ['Gate prompt, shut', 'gate-prompt', { strength: 0.5 }], ['Through the gate', 'leaving'], ['Arriving in this level', 'arrived'],
   ['Preview: may be planted', 'ghost', { kind: 1 }], ['Preview: may not', 'ghost', { kind: 0 }], ['25 % restored', 'milestone', { kind: 1 }], ['50 % restored', 'milestone', { kind: 2 }], ['75 % restored', 'milestone', { kind: 3 }], ['Burrow dug', 'dug'], ['Hedgehog banked a piece', 'helper-banked'],
-  ['Jets catch', 'jet-ignite'], ['Hard landing', 'landing'], ['Hard landing, the softest', 'landing', { strength: 0.5 }], ['Light touch-down', 'touch-down'], ['Tank runs dry', 'jet-dry'], ['Tank full again', 'jet-full']]) button('moments', label, () => audio.play(ev(type, o)));
+  ['Jets catch', 'jet-ignite'], ['Hard landing', 'landing'], ['Hard landing, the softest', 'landing', { strength: 0.5 }], ['Light touch-down', 'touch-down'], ['Tank runs dry', 'jet-dry'], ['Tank full again', 'jet-full'], ['Office: room swept clean', 'room-clean'], ['Office: plant potted', 'potted']]) button('moments', label, () => audio.play(ev(type, o)));
 for (const [label, rate, n] of [['6 per second (start)', 6, 18], ['15 per second', 15, 45], ['20 per second', 20, 100]]) button('streams', label, () => { stream = { rate, left: n, owed: 1 }; });
 TYPES.forEach((t, k) => button('grains', t.name, () => audio.knock(k)));
 button('grains', 'step on mud', () => audio.step(0)); button('grains', 'step on grass', () => audio.step(1));
 for (const k of ['clank', 'crow', 'chirper', 'cuckoo', 'triller', 'warbler', 'lark', 'bee']) button('far', k, () => audio.far(k));
 for (const k of ['frog', 'dragonfly', 'rabbit', 'rats']) button('far', k, () => audio.animal(k));
-for (const n of Object.keys(LEVELS)) button('places', `${n}: ${LEVELS[n].name}, ${SOUND.music.levels[n].name}`, () => { place = +n; if (round) endRound(); else swap(); mark(); }).dataset.place = n;
+for (const n of Object.keys(LEVELS)) button('places', `${n}: ${LEVELS[n].name}, ${(SOUND.music.levels[n] || SOUND.music.levels[1]).name}`, () => { place = +n; if (round) endRound(); else swap(); mark(); }).dataset.place = n;
 for (const p of [0, 0.3, 0.6, 1]) button('stages', `Hear it ${Math.round(p * 100)} % restored`, () => { sliders.prog.value = p; sliders.prog.dispatchEvent(new Event('input')); if (!music) toggleMusic(); });
 function mark() { for (const b of $('places').children) b.setAttribute('aria-pressed', +b.dataset.place === place); }
 mark();
@@ -133,7 +133,7 @@ const sliders = {};
 for (const [key, label, max, start, unit] of [['pushSpeed', 'Broom speed on the ground', 550, 0, ' cm/s'], ['load', 'Load on the broom', 1, 0, ''], ['movingPieces', 'Pieces moving', 80, 0, ''], ['walkSpeed', 'Walking speed', 350, 0, ' cm/s'],
   ['suction', 'Collector suction', 1, 0, ''], ['suctionDist', 'Distance to the collector', 1200, 100, ' cm'], ['suctionPan', 'Collector: left to right', 1, 0, ''], ['prog', 'Restoration', 1, 0, ''],
   ['blowing', 'Leaf blower', 1, 0, ''], ['blowPower', 'Blower power', 3, 1, ' ×'], ['blownPieces', 'Pieces in its cone', 60, 0, ''], ['pawNear', 'Hedgehog walking, how near', 1, 0, ''], ['napNear', 'Hedgehog asleep, how near', 1, 0, ''],
-  ['jet', 'Jetpack', 1, 0, ''], ['height', 'Height above the ground', 650, 0, ' cm'], ['climb', 'Falling to climbing', 300, 0, ' cm/s']]) {
+  ['foul', 'Office (level 5, with Ambience on): foul air', 1, 0, ''], ['jet', 'Jetpack', 1, 0, ''], ['height', 'Height above the ground', 650, 0, ' cm'], ['climb', 'Falling to climbing', 300, 0, ' cm/s']]) {
   const l = document.createElement('label'), i = document.createElement('input'), o = document.createElement('output'), show = () => { o.textContent = (max > 1 ? Math.round(i.value) : (+i.value).toFixed(2)) + unit; };
   i.type = 'range'; i.min = key === 'suctionPan' ? -1 : key === 'climb' ? -640 : key === 'blowPower' ? 1 : 0; i.max = max; i.step = max > 1 ? 1 : 0.01; i.value = start; i.id = key; i.addEventListener('input', show); show();
   const s = document.createElement('span'); s.textContent = label; l.append(s, i, o); $('sliders').append(l); sliders[key] = i;

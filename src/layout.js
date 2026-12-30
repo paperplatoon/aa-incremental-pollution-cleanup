@@ -12,20 +12,20 @@ export const world = {
 };
 
 export const player = {
-  eye: 160,                              // camera height
+  eye: level.tower ? 90 : 160,           // camera height. The pyramid's is low: the broom and the floor ahead are in view without looking down
   radius: 22,                            // GAMEPLAY
-  start: { ...level.start, yaw: 0, pitch: -0.42 },   // GAMEPLAY
+  start: { yaw: 0, pitch: level.tower ? -0.25 : -0.42, ...level.start },   // GAMEPLAY
 };
 
 export const TOOL = { BROOM: 'broom', BLOWER: 'blower' };         // values of view.tool
 
 export const broom = {
   radius: 5,                             // GAMEPLAY  half the head's thickness, front to back
-  reach: 105,                            // GAMEPLAY  head distance ahead of the player
-  liftHeight: 38, liftPullback: 22,      // carried: this much higher, this much closer
+  reach: level.tower ? 30 : 105,         // GAMEPLAY  head distance ahead of the player. The pyramid's robot pushes it right at its feet
+  liftHeight: level.tower ? 20 : 38, liftPullback: 22,      // carried: this much higher, this much closer
   bristles: { height: 10, z: 5 },        // z = centre height when the head is down
   block: { height: 5, z: 12.5, extraDepth: 4, extraWidth: 2, back: 1 },
-  handle: { thick: 3.4, z: 14, back: 1, grip: { fwd: 18, right: 26, z: 108 } },
+  handle: { thick: 3.4, z: 14, back: 1, grip: { fwd: 18, right: 26, z: 108 } },      // z: for eyes at 160; the broom part lowers it with them
 };
 
 export const blower = {
@@ -93,7 +93,8 @@ export function treeList() {             // { x, y, h, w trunk, s crown, rot, th
 }
 
 // What the sun's shadow map has to cover. Casters outside the margin still count if their shadow lands inside it.
-export const shadowBounds = { margin: 200, receiverTop: 280, casterTop: 700, bottom: -100 };
+export const ceiling = level.building ? level.building.height : 0;      // cm; 0: under the open sky
+export const shadowBounds = ceiling ? { margin: 20, receiverTop: ceiling, casterTop: ceiling, bottom: -100 } : { margin: 200, receiverTop: 280, casterTop: 700, bottom: -100 };
 
 // Puddles: shallow, purely visual (the physics floor is flat). Shared by the ground (water), the flora (nothing
 // grows in them, reeds at the rim) and anything else that needs to know. Each is a wobbly ellipse.

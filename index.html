@@ -24,7 +24,7 @@
   .panel { background: var(--panel); border: 1px solid #fff8; border-radius: 12px; box-shadow: 0 6px 22px #0005, 0 1px 0 #fff inset; }
 
   /* top: title, restoration meter, purse */
-  #top { position: fixed; left: 14px; right: 14px; top: 12px; z-index: 2; display: flex; align-items: flex-start; gap: 12px; pointer-events: none; }
+  #top { position: fixed; left: 14px; right: 112px; top: 12px; z-index: 2; display: flex; align-items: flex-start; gap: 12px; pointer-events: none; }
   #title { padding: 7px 12px; font-weight: 700; letter-spacing: .02em; }
   #title b { float: right; margin-left: 12px; padding: 0 7px; border-radius: 7px; background: var(--teal); color: #fff; font-size: 11px; line-height: 17px; font-variant-numeric: tabular-nums; }
   #title small { display: block; font-weight: 500; color: var(--mute); font-size: 11px; }
@@ -47,7 +47,39 @@
 
   /* bottom: two shops */
   .shop { position: fixed; bottom: 14px; z-index: 2; width: 268px; padding: 8px; }
-  #shop { left: 14px; } #garden { right: 14px; }
+  #garden { right: 14px; }
+  /* the chip that opens the upgrades menu, and the menu */
+  #shop { position: fixed; left: 14px; bottom: 14px; z-index: 2; padding: 7px 12px; font-weight: 700; cursor: pointer; display: flex; align-items: center; gap: 6px; }
+  #shop b { background: var(--teal); color: #fff; border-radius: 9px; padding: 0 7px; font-size: 11px; line-height: 17px; font-variant-numeric: tabular-nums; }
+  #shop.hidden, #menu.hidden, #use.hidden { display: none; }
+  #menu { position: fixed; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; background: #1b1a1480; }
+  #menu > div { width: 440px; max-width: calc(100vw - 28px); max-height: calc(100vh - 28px); overflow: auto; padding: 14px 14px 10px; }
+  #menu header { display: flex; align-items: center; gap: 10px; margin: 0 4px 10px; }
+  #menu header h2 { margin: 0; flex: 1; font-size: 20px; color: var(--teal-d); }
+  #menu header span { display: flex; align-items: center; gap: 5px; font-weight: 700; font-variant-numeric: tabular-nums; }
+  #menu header .dot { width: 13px; height: 13px; box-shadow: none; }
+  .group { border-top: 1px solid var(--line); }
+  .group summary { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 9px 6px; font-weight: 700; font-size: 14px; cursor: pointer; list-style: none; border-radius: 7px; }
+  .group summary::-webkit-details-marker { display: none; }
+  .group summary span:first-child::before { content: '▸'; display: inline-block; width: 16px; color: var(--mute); }
+  .group[open] summary span:first-child::before { content: '▾'; }
+  .group summary:hover { background: #fff8; }
+  .group summary span:last-child { font-size: 11px; font-weight: 600; color: var(--mute); }
+  .group summary span.can { color: var(--teal); }
+  .group .row { margin: 0 0 3px 16px; }
+  .group .row:last-child { margin-bottom: 8px; }
+  .row.note { cursor: default; } .row.note .c { color: var(--leaf); }
+  #settings { margin: 10px 4px 4px; padding-top: 8px; border-top: 1px solid #0000001a; }
+  #settings h3 { margin: 0 0 6px; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); }
+  #settings label { display: flex; align-items: center; gap: 10px; font-weight: 700; }
+  #settings input { flex: 1; accent-color: var(--teal); }
+  #settings b { width: 58px; text-align: right; font-variant-numeric: tabular-nums; }
+  #settings button { font: inherit; font-size: 12px; color: var(--mute); background: none; border: 1px solid #0000002a; border-radius: 6px; padding: 2px 8px; cursor: pointer; }
+  #menu footer { margin: 8px 4px 2px; display: flex; justify-content: space-between; align-items: center; color: var(--mute); font-size: 12px; }
+  #menuBack { font: inherit; font-weight: 700; color: #fff; background: var(--teal); border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+  #use { position: fixed; left: 50%; top: 68%; transform: translateX(-50%); z-index: 2; padding: 8px 14px; font-weight: 700; color: var(--teal-d); pointer-events: none; white-space: nowrap; }
+  #use.shut { font-weight: 600; color: #a2452c; }
+  #use .dot { display: inline-block; width: 13px; height: 13px; vertical-align: -2px; box-shadow: none; }
   .shop h3 { margin: 2px 6px 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); display: flex; justify-content: space-between; }
   .row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 7px; cursor: pointer; opacity: .5; }
   .row.can { opacity: 1; }
@@ -83,6 +115,41 @@
   #fuel .alt i { display: block; width: 100%; height: 0; background: var(--teal); }
   #fuel.top .alt i { background: #f2c14e; }
   #fuel span { color: var(--mute); } #fuel.on span { color: inherit; }
+  #rooms { position: fixed; left: 14px; top: 76px; z-index: 2; width: 232px; padding: 8px; pointer-events: none; }
+  #rooms.hidden, #side.hidden { display: none; }
+  #rooms.wide { width: 300px; }
+  #airbox { position: fixed; right: 14px; bottom: 14px; z-index: 2; width: 250px; padding: 9px 12px 8px; pointer-events: none; }
+  #airbox .lab { display: flex; justify-content: space-between; font-weight: 700; font-size: 12px; margin: 2px 0 3px; font-variant-numeric: tabular-nums; }
+  #airbox .lab span:first-child { letter-spacing: .06em; text-transform: uppercase; color: var(--mute); font-size: 11px; }
+  #airbox .gauge { height: 10px; border-radius: 5px; background: #2b2a2222; overflow: hidden; margin-bottom: 6px; }
+  #airbox .gauge i { display: block; height: 100%; border-radius: 5px; background: linear-gradient(90deg, #3d9bd0, #86cdf0); }
+  #airbox .gauge.hp i { background: linear-gradient(90deg, #c2452c, #e0705a); }
+  #airSay { font-size: 12px; font-weight: 650; color: var(--mute); }
+  #airbox.low .gauge:not(.hp) i, #airbox.out .gauge:not(.hp) i { background: #c2452c; }
+  #airbox.low #airSay, #airbox.out #airSay { color: #c2452c; } #airbox.out { animation: alarm .7s ease-in-out infinite alternate; }
+  #airbox.fill #airSay, #airbox.full #airSay, #airbox.clean #airSay { color: var(--leaf); }
+  #airbox.fill .gauge:not(.hp) i { background: linear-gradient(90deg, #5c9a48, #a6dc7c); }
+  @keyframes alarm { to { box-shadow: 0 0 0 3px #c2452c, 0 6px 22px #0005; } }
+  /* The visor: mist creeps in from the edges as the tank empties; red pulses over it when it is low, faster when it is empty. */
+  #visor { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; --clear: 55%; transition: opacity .4s;
+    background: radial-gradient(ellipse at center, #dfe8e400 var(--clear), #dfe8e499 calc(var(--clear) + 22%), #eef3f0e6 100%); }
+  #lowair { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, #c8140000 42%, #c81400b0 100%); }
+  #lowair.low { animation: lowair 1.1s ease-in-out infinite; }
+  #lowair.out { animation: lowair .55s ease-in-out infinite; }
+  @keyframes lowair { 0%, 100% { opacity: .15; } 50% { opacity: .85; } }
+  #airbox.low, #airbox.out { animation: airbox 1.1s ease-in-out infinite; }
+  @keyframes airbox { 50% { box-shadow: 0 0 0 3px #e0331fcc, 0 0 26px #e0331f99; } }
+  #hurt { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, #7a0f0000 35%, #7a0f00cc 100%); transition: opacity .25s; }
+  #potChip { position: fixed; left: 14px; bottom: 58px; z-index: 2; padding: 7px 12px; font-weight: 700; display: flex; align-items: center; gap: 6px; pointer-events: none; color: var(--mute); }
+  #potChip.can { color: inherit; } #potChip .dot { width: 12px; height: 12px; box-shadow: none; margin-left: 4px; }
+  .dot.oxygen { background: radial-gradient(circle at 35% 30%, #d9f6ff, #3aa7c9); }
+  #airbox.hidden, #potChip.hidden, #bankChip.hidden { display: none; }
+  #rooms h3 { margin: 2px 6px 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); display: flex; justify-content: space-between; }
+  .room { display: flex; justify-content: space-between; gap: 10px; padding: 3px 6px; border-radius: 7px; font-weight: 650; white-space: nowrap; }
+  .room span:last-child { font-weight: 500; color: #8a6d1f; font-variant-numeric: tabular-nums; }
+  .room.clean { background: #5c9a4822; } .room.clean span:last-child { color: var(--leaf); font-weight: 650; }
+  .room.hall { margin-top: 4px; border-top: 1px solid var(--line); border-radius: 0; padding-top: 6px; } .room.hall span { color: var(--mute); font-weight: 500; }
+  #start a { color: var(--teal); font-weight: 700; }
   #banner { position: fixed; left: 50%; top: 24%; transform: translateX(-50%); z-index: 2; text-align: center; padding: 16px 26px; line-height: 1.8; }
   #banner.hidden { display: none; }
   #banner b { font-size: 18px; color: var(--teal-d); }
@@ -92,50 +159,78 @@
     position: fixed; left: 50%; top: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px;
     border-radius: 50%; background: #fffc; box-shadow: 0 0 0 1px #0006; z-index: 1; pointer-events: none;
   }
+  #reset { position: fixed; right: 14px; top: 12px; z-index: 5; width: 86px; padding: 9px 0 8px; overflow: hidden; text-align: center; font: inherit; font-weight: 700; color: var(--mute); cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; }
+  #reset small { display: block; font-weight: 500; font-size: 10px; }
+  #reset span { position: relative; }
+  #reset i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #d2553f; opacity: .85; }
+  #reset.held { color: #fff; }
+  #reset.held i { width: 100%; transition: width 2s linear; }
   #start { position: fixed; inset: 0; z-index: 3; display: flex; align-items: center; justify-content: center; background: #1b1a1480; cursor: pointer; }
   #start.hidden { display: none; }
   #start > div { padding: 22px 30px; text-align: center; max-width: 640px; line-height: 2; }
   #start h2 { margin: 0 0 2px; font-size: 22px; color: var(--teal-d); }
   #start p { margin: 0; }
   #start p.go { margin-top: 8px; font-weight: 700; color: var(--teal); }
+  #start .pause, #start.paused .first { display: none; } #start.paused .pause { display: block; }
+  #start details { text-align: left; margin: 6px auto; max-width: 460px; cursor: default; } #start summary { cursor: pointer; font-weight: 700; color: var(--teal-d); text-align: center; }
+  #start #how { line-height: 1.9; padding: 6px 0; } #start #how p { display: flex; justify-content: space-between; gap: 24px; border-bottom: 1px solid var(--line); }
+  #start #settings { cursor: default; }
+  #sweptChip { position: fixed; left: 14px; bottom: 14px; z-index: 2; width: 190px; padding: 8px 12px 10px; opacity: 0; transform: translateY(8px); transition: opacity .35s, transform .35s; pointer-events: none; }
+  #sweptChip.on { opacity: 1; transform: none; }
+  #sweptChip .lab { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px; color: var(--mute); } #sweptChip b { color: inherit; }
+  #sweptChip .gauge { height: 7px; border-radius: 4px; background: var(--line); overflow: hidden; } #sweptChip .gauge i { display: block; height: 100%; background: var(--teal); transition: width .25s; }
+  body.tower #title, body.tower #meter, body.tower #shop, body.tower #rooms, body.tower #potChip, body.tower #garden, body.tower #airSay, body.tower #banner { display: none !important; }
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="cross"></div>
+<button id="reset" class="panel" type="button" title="Hold for two seconds to wipe everything and start over"><i></i><span>Reset<small>hold 2 s</small></span></button>
 <div id="top">
   <div id="title" class="panel">Sweep <b id="levelNo">1/4</b><small id="levelName">The First Clearing</small></div>
   <div id="meter" class="panel">
-    <div class="lab"><span>Restoration</span><span id="stBin">0%</span></div>
+    <div class="lab"><span id="meterName">Restoration</span><span id="stBin">0%</span></div>
     <div id="bar"><i id="barFill"></i></div>
     <div class="sub"><span id="stRate">plants: +0.0 / s</span><span id="stGoal">0 of 2,000</span><span>mess <b id="stRound">1</b> · <b id="stLive">–</b> pieces left</span></div>
   </div>
   <div id="purse">
     <div class="chip panel"><span class="dot scrap"></span><div><span id="stCoins">0</span><small>scrap</small></div></div>
     <div class="chip panel"><span class="dot organic"></span><div><span id="stOrganic">0</span><small>organic</small></div></div>
+    <div class="chip panel hidden" id="bankChip" title="Oxygen the plants made after the floor came clear"><span class="dot oxygen"></span><div><span id="stOxygen">0</span><small>oxygen</small></div></div>
   </div>
 </div>
 <div id="dev">FPS <b id="stFps">–</b> · physics <b id="stPhys">–</b> ms · quality <b id="stQuality">–</b></div>
-<div id="shop" class="shop panel"></div>
+<div id="shop" class="panel"></div>
+<div id="menu" class="hidden"><div class="panel">
+  <header><h2>Upgrades</h2><span><i class="dot scrap"></i><b id="menuScrap">0</b></span><span><i class="dot organic"></i><b id="menuOrganic">0</b></span></header>
+  <div id="menuBody"></div>
+  <footer><span><kbd>Tab</kbd> or <kbd>Esc</kbd> closes · the game goes on behind</span><button id="menuBack">Back to sweeping</button></footer>
+</div></div>
+<div id="use" class="panel hidden"></div>
 <div id="garden" class="shop panel"></div>
 <div id="toast" class="panel"></div>
 <div id="gate" class="panel hidden"></div>
 <div id="tool" class="panel hidden"></div>
 <div id="fuel" class="panel hidden"><kbd>Shift</kbd><span>Jetpack</span><div class="tank"><i id="fuelFill"></i></div><div class="alt" title="height"><i id="fuelUp"></i></div></div>
+<div id="rooms" class="panel hidden"></div>
+<div id="visor"></div><div id="lowair"></div><div id="hurt"></div>
+<div id="potChip" class="panel hidden"></div>
+<div id="airbox" class="panel hidden">
+  <div class="lab"><span>Oxygen</span><span id="o2Num">0 / 60</span></div><div class="gauge"><i id="o2Fill"></i></div>
+  <div class="lab"><span>Health</span><span id="hpNum">100</span></div><div class="gauge hp"><i id="hpFill"></i></div>
+  <div id="airSay"></div>
+</div>
 <div id="banner" class="panel hidden"></div>
+<div id="sweptChip" class="panel"><div class="lab"><span id="sweptName"></span><b id="sweptNum"></b></div><div class="gauge"><i id="sweptFill"></i></div></div>
 <div id="start">
   <div class="panel">
-    <h2>Sweep</h2>
-    <p><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> walk · mouse to look</p>
-    <p>Hold <kbd>Space</kbd> or <b>click</b> to put the broom down and push. Let go to flick.</p>
-    <p>Get litter inside the collector's dashed ring.</p>
-    <p>Cans, bags and foam become <b>scrap</b>: <kbd>1</kbd>–<kbd>6</kbd> upgrade your tools.</p>
-    <p>Paper and apples become <b>organic matter</b>: hold <kbd>7</kbd><kbd>8</kbd><kbd>9</kbd> to pick a spot, let go to plant.</p>
-    <p>Plants keep restoring the clearing on their own. Further on, hedgehogs help you sweep.</p>
-    <p>Later, a jetpack: hold <kbd>Shift</kbd> to fly. Tools only work with your feet on the ground.</p>
-    <p><kbd>M</kbd> mute · <kbd>N</kbd> music · <kbd>Esc</kbd> frees the mouse · the game saves itself</p>
-    <p>Hold <kbd>R</kbd> to wipe the save and start over.</p>
+    <h2 class="first">Sweep</h2><h2 class="pause">Paused</h2>
+    <p class="first"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</p>
+    <p class="first">Hold <kbd>Space</kbd> to sweep, let go to flick</p>
+    <details class="pause own" id="controls"><summary>Controls</summary><div id="how"></div></details>
+    <div class="pause own" id="settings"><label><span>Eye height</span><input id="eyeSlide" type="range" min="40" max="180" step="2"><b id="eyeNum"></b><button id="eyeReset" title="Back to the usual height">reset</button></label></div>
     <p class="go" id="go">Click to start</p>
+    <p id="side" class="hidden own"><a href="?tower">The pyramid</a> · <a href="?level=5">The Office experiment</a></p>
   </div>
 </div>
 

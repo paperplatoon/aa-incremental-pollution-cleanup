@@ -5,17 +5,21 @@ import { createShadow } from './shadow.js';
 import { createPost, sceneFormat } from './post.js';
 import { readFrustum } from './cull.js';
 import { MIN_RATIO, MAX_RATIO } from './quality.js';
+import { building } from '../building.js';
 
 // Built, updated and drawn (shadows, transparent things) in this order. Each is src/parts/<name>.js exporting create<Name>.
-export const PARTS = ['sky', 'ground', 'flora', 'props', 'fence', 'trees', 'plants', 'collector', 'litter', 'waterlife', 'broom', 'wildlife', 'helpers', 'landmarks', 'air', 'fx', 'motes'];
+const OUTDOOR = ['sky', 'ground', 'flora', 'props', 'fence', 'trees', 'plants', 'collector', 'litter', 'waterlife', 'broom', 'wildlife', 'helpers', 'landmarks', 'air', 'fx', 'motes'];
 // Opaque things: the ground after everything that stands on it and the sky last of all, so that hidden pixels are not shaded.
 // The rest keeps the order of PARTS: where two surfaces lie at exactly the same depth, the later one shows. (The ground draws with
 // LESS, so it still loses such ties.) Litter needs the ground in place, because its contact shadows are blended onto it.
-const OPAQUE = ['flora', 'props', 'fence', 'trees', 'plants', 'collector', 'landmarks', 'ground', 'litter', 'broom', 'sky'];
+const OUTDOOR_OPAQUE = ['flora', 'props', 'fence', 'trees', 'plants', 'collector', 'landmarks', 'ground', 'litter', 'broom', 'sky'];
+// Indoors (building.js says so) one part draws the floor, walls, ceiling, pots and the air; nothing of the clearing is built.
+export const PARTS = building ? ['building', 'collector', 'litter', 'broom', 'fx'] : OUTDOOR;
+const OPAQUE = building ? ['collector', 'building', 'litter', 'broom'] : OUTDOOR_OPAQUE;
 
 export async function createStage(canvas, { look, layout, quality, strict = false, timing = false }) {      // quality: a row of quality.js; timing: measure GPU time now and then
   const gl = getContext(canvas), format = sceneFormat(gl);
-  const kit = createKit(gl, { ...quality });
+  const kit = createKit(gl, { ...quality }, building && { ...layout.world, height: building.height, look: look.airMap });
   kit.boxes = () => createBoxes(kit);
   const post = createPost(kit, look, format), shadow = createShadow(gl, look, layout, kit.quality.shadow);
   const ctx = Object.freeze({ gl, look, layout, kit });

@@ -426,7 +426,7 @@ void main(){
 
   // ── instances: x, y, z, radius, type + seed, puddle depth (-1 falling), quaternion, stir, cm to the shore. `was` is the same table one frame ago.
   const STRIDE = 12, SCANS = 64, tex = gl.createTexture();       // SCANS: full searches allowed per frame (a new game changes every piece at once)
-  let now = null, was = null, count = 0, resting = 0, buf = null, mesh = null, GW = 0, GH = 0, pit = null;
+  let now = null, was = null, count = 0, resting = 0, buf = null, mesh = null, GW = 0, GH = 0, pit = null, pitR = 0;
   function build(v) {
     const max = v.X.length + v.FX.length;
     now = new Float32Array(max * STRIDE); was = new Float32Array(max * STRIDE); buf = kit.buffer(now, gl.DYNAMIC_DRAW);
@@ -470,7 +470,7 @@ void main(){
     update(v, dt) {
       if (!now) build(v);
       gl.bindTexture(gl.TEXTURE_2D, tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GW, GH, gl.RED, gl.UNSIGNED_BYTE, v.greenPix);
-      pit = v.col;
+      pit = v.col; pitR = v.collector.carried ? 0 : pit.intakeR;      // on the player's back there is no hole
       const t = was, before = count, beforeLive = resting; was = now; now = t; scans = SCANS; calm = Math.exp(-A.water.calm * dt);
       const N = v.N, NF = v.NF;
       for (let i = 0; i < N; i++) write(i, v.X[i], v.Y[i], 0, v.R[i], v.SH[i], false, dt, N, before, beforeLive);
@@ -480,7 +480,7 @@ void main(){
     },
     drawShadow() { gl.useProgram(depth.p); lush(depth); mesh.draw(count); },
     drawOpaque() {
-      gl.useProgram(contact.p); gl.uniform3f(contact.u.uPit, pit.x, pit.y, pit.intakeR); lush(contact);
+      gl.useProgram(contact.p); gl.uniform3f(contact.u.uPit, pit.x, pit.y, pitR); lush(contact);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       mesh.draw(resting);
       gl.disable(gl.BLEND); gl.depthMask(true);

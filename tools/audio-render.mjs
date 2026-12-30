@@ -61,8 +61,18 @@ function kit() {
       for (const e of audio.update(view, economy, dt).events) heard.push(`${t.toFixed(2)} ${e.type}`);
     } };
   }
-  window.__render = async ({ place = 1, prog = 0, seconds = 4, music = false, ambience = false, mode = 'cue', event, act, frame, grounded, held, seed = 5 }) => {
-    const fly = mode === 'flight' ? await flight(prog, grounded, held) : null;
+  // The office, the same way (this page has to be opened with ?level=5). script: [[second, what to set in the sim], …]; kept: the state the page starts in, as if loaded from a save
+  async function office(script, kept) {
+    const sim = await import('/src/sim.js'), { view, economy } = sim, heard = [], todo = script.slice(); if (!view.building) throw new Error('not in the office'); sim.seedRandom(7); sim.restart(); sim.set({ keys: [], acting: false }); if (kept) sim.set(kept); sim.snapVisuals(); let k = 0;
+    return { heard, frame(audio, dt) {
+      const t = k++ * dt; while (todo.length && t >= todo[0][0]) sim.set(todo.shift()[1]);
+      for (let s = 2; s > 0; s--) sim.step(s); sim.collect(dt); sim.updatePlants(dt); sim.updateGround(dt); sim.updateFalling(dt); sim.easeVisuals(); if (k % 12 === 0) sim.checkCleared();
+      const f = audio.update(view, economy, dt); for (const e of f.events) heard.push(`${t.toFixed(2)} ${e.type}`); if (k % 120 === 1) heard.push(`${t.toFixed(0)} s: room ${f.room} foul ${f.foul.toFixed(2)}`);
+    } };
+  }
+  window.__render = async ({ place = 1, prog = 0, seconds = 4, music = false, ambience = false, mode = 'cue', event, act, frame, grounded, held, script, kept, solo, seed = 5 }) => {
+    const was = {}; if (solo) for (const k of ['vent', 'buzz', 'drone', 'tick', 'breath']) if (!solo.includes(k)) { was[k] = SOUND.indoor[k].db; SOUND.indoor[k].db = -200; }      // solo: only these layers of the office's air
+    const fly = mode === 'flight' ? await flight(prog, grounded, held) : mode === 'office' ? await office(script, kept) : null;
     const ctx = new OfflineAudioContext(2, seconds * SR, SR), random = rng(seed), audio = createAudio({ context: ctx, random, place, music }), seen = new Set(), dt = 1 / FPS; audio.setAmbience(ambience); let k = 0;
     const tick = () => {
       if (fly) { fly.frame(audio, dt); return; }
@@ -71,8 +81,8 @@ function kit() {
       audio.run(f, dt);
     };
     audio.resume(); for (let t = dt; t < seconds; t += dt) ctx.suspend(t).then(() => { tick(); ctx.resume(); });
-    const b = await ctx.startRendering();
-    return { ...measure(b, Math.pow(10, SOUND.master.ceiling / 20) + 1e-4), ...(music && mode === 'still' ? tuning(b, SOUND.music.levels[place].scale) : {}), peakNodes: audio.stats().peak, peakVoices: audio.stats().peakVoices, left: audio.stats().voices, ...(fly ? { heard: fly.heard } : {}), wav: wav(b) };
+    const b = await ctx.startRendering(); for (const k in was) SOUND.indoor[k].db = was[k];
+    return { ...measure(b, Math.pow(10, SOUND.master.ceiling / 20) + 1e-4), ...(music && mode === 'still' ? tuning(b, (SOUND.music.levels[place] || SOUND.music.levels[1]).scale) : {}), peakNodes: audio.stats().peak, peakVoices: audio.stats().peakVoices, left: audio.stats().voices, ...(fly ? { heard: fly.heard } : {}), wav: wav(b) };
   };
   return true;
 }
@@ -96,16 +106,32 @@ add('jet-hovering', { frame: { jet: 1, height: 400, until: 3 }, seconds: 5 }); a
 add('jet-wind-ceiling', { frame: { height: 650, aloft: 1, until: 3 }, seconds: 5 }); add('jet-wind-falling', { frame: { height: 325, aloft: 0.5, climb: -640, until: 3 }, seconds: 5 });
 add('jet-flight-dry', { mode: 'flight', seconds: 16 }); add('jet-flight-key-held', { mode: 'flight', held: true, seconds: 13 }); for (const place of [3, 4]) for (const prog of [0, 0.95]) for (const grounded of [false, true]) add(`jet-mix-L${place}-${prog * 100}${grounded ? '-no-flight' : ''}`, { place, prog, grounded, mode: 'flight', seconds: 16, music: true, ambience: true });
 
-const page = await openPage(`${a.base}/src/audio/audition.html`, { width: 800, height: 600 }); let failed = 0; const table = [];
-try {
+// The office, level 5. air-*: the bed alone; broom, litter: those alone, to compare it with; scene-*: the real game and director, everything on
+for (const [name, foul] of [['foul', 1], ['swept', 0.3], ['clear', 0]]) add(`office-air-${name}`, { place: 5, prog: 0.8, frame: { foul }, ambience: true, mode: 'still', seconds: 30 });
+for (const solo of ['drone', 'tick', 'breath']) add(`office-layer-${solo}`, { place: 5, frame: { foul: 1 }, solo: [solo], ambience: true, mode: 'still', seconds: 30 });
+add('office-broom', { place: 5, frame: { pushSpeed: 220, load: 0.4 }, seconds: 5 }); add('office-litter', { place: 5, frame: { movingPieces: 25, movingMix: [10, 3.5, 3, 3, 5.5] }, seconds: 5 }); add('office-steps', { place: 5, frame: { walkSpeed: 220 }, seconds: 5 });
+for (const type of ['banked', 'room-clean', 'potted', 'milestone', 'won', 'cleared']) cue(`office-${type}`, type, { kind: 2 }, { place: 5, seconds: type === 'won' ? 8 : 4 });
+const here = { x: 240, y: 60, yaw: 1.2 }, sweeping = { ...here, acting: true, keys: ['KeyW'] }, full = { place: 5, level: 5, mode: 'office', music: true, ambience: true };
+add('office-scene-foul', { ...full, seconds: 16, script: [[3, sweeping], [5, sweeping], [7, sweeping], [9, { keys: [], acting: false }]], kept: here });
+add('office-scene-clearing', { ...full, seconds: 16, script: [[3, sweeping], [4.5, { keys: [] }], [5, { acting: false }], [6, { sweptRooms: [1] }]], kept: here });
+add('office-scene-potting', { ...full, seconds: 20, script: [[4, { pots: [[2, 0]] }], [7, { pots: [[3, 0]] }]], kept: { ...here, sweptRooms: [1] } });
+add('office-scene-walking', { ...full, seconds: 14, script: [[3, { x: 240, y: 200, yaw: Math.PI / 2, keys: ['KeyW'] }]], kept: { ...here, sweptRooms: [1], pots: [[2, 1], [3, 1]] } });
+add('office-rooms-swapped', { ...full, music: false, solo: ['vent', 'buzz', 'drone'], seconds: 12, script: [[4, { x: 800, y: 200 }], [8, here]], kept: { ...here, sweptRooms: [1], pots: [[2, 1], [3, 1]] } });      // clear, thick, clear: the bed alone, to look for clicks
+add('office-scene-last-piece', { ...full, seconds: 16, script: [[4, { sweptRooms: [0, 1, 2, 3, 4, 5, 6] }], [8, { pots: Array.from({ length: 15 }, (_, i) => [i, 1]) }]], kept: here });
+
+const pages = {}, table = []; let failed = 0;
+async function pageFor(level) {              // the sim is one level's for as long as its page lives
+  if (pages[level]) return pages[level]; const page = pages[level] = await openPage(`${a.base}/src/audio/audition.html?level=${level}`, { width: 800, height: 600 });
   for (let i = 0; !(await page.evaluate('!!window.__audition')); i++) { if (i > 100) throw new Error('the audition page did not load: ' + page.errors.join('; ')); await page.sleep(100); }
-  await page.evaluate(`(${kit})()`);
+  await page.evaluate(`(${kit})()`); return page;
+}
+try {
   for (const [name, o] of jobs) {
     if (a.only && !name.includes(a.only)) continue;
-    const { wav, ...m } = await page.evaluate(`window.__render(${JSON.stringify(o)})`, 180000); writeFileSync(join(out, `${name}.wav`), Buffer.from(wav, 'base64'));
+    const { wav, ...m } = await (await pageFor(o.level || 1)).evaluate(`window.__render(${JSON.stringify(o)})`, 180000); writeFileSync(join(out, `${name}.wav`), Buffer.from(wav, 'base64'));
     const wrong = []; if (m.bad) wrong.push('NaN'); if (m.clipped) wrong.push('clips'); if (m.rms < -75) wrong.push('silent'); if (Math.abs(m.dc) > 1e-3) wrong.push('DC'); if (m.checked && m.inKey < m.checked * 0.97) wrong.push('off key');
     failed += wrong.length ? 1 : 0; table.push({ name, ...m }); console.log(name.padEnd(26), `peak ${m.peak}  rms ${m.rms}  loudest 0.4s ${m.loudest}  dc ${m.dc.toExponential(0)}  clipped ${m.clipped}  centroid ${m.centroid} Hz  >6k ${m.above6k}%  nodes ${m.peakNodes}  voices ${m.peakVoices}${m.checked ? `  in key ${m.inKey}/${m.checked}` : ''}${m.heard ? '\n    heard: ' + m.heard.join(', ') : ''}${wrong.length ? '  WRONG: ' + wrong.join(', ') : ''}`);
   }
-  if (page.errors.length) { failed++; console.log('page errors:', page.errors); }
-} finally { await page.close(); }
+  for (const page of Object.values(pages)) if (page.errors.length) { failed++; console.log('page errors:', page.errors); }
+} finally { for (const page of Object.values(pages)) await page.close(); }
 writeFileSync(join(out, 'measurements.json'), JSON.stringify(table, null, 1)); console.log(failed ? `${failed} wrong` : 'all fine'); process.exit(failed ? 1 : 0);

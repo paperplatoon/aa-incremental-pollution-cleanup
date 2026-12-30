@@ -1,7 +1,7 @@
 // Entry point: the loop, the wiring, the test hooks, and pose mode (?pose=…, see parts/README.md).
 import * as sim from './sim.js';
 import * as layout from './layout.js';
-import { LEVEL, level, store, saved } from './levels.js';
+import { LEVEL, level, store, saved, TOWER, TOWER_TOP } from './levels.js';
 import { writeSave, clearSave, mergeSave } from './save.js';
 import { look } from './look.js';
 import { initInput, arrowLook } from './input.js';
@@ -20,6 +20,16 @@ const { view } = sim;
 const eyes = () => { const p = view.player; return { x: p.x, y: p.y, z: p.eye + p.z, yaw: p.yaw, pitch: p.pitch }; };
 const nextFrame = () => new Promise(requestAnimationFrame);
 
+// The eye-height slider in the menu: a setting, not part of the save (the Reset button leaves it alone). Each game keeps its own.
+{
+  const KEY = 'sweep.eye' + (TOWER ? '.tower' : ''), usual = layout.player.eye, slide = document.getElementById('eyeSlide'), numEl = document.getElementById('eyeNum');
+  const get = () => { try { const v = +localStorage.getItem(KEY); return v >= 40 && v <= 180 ? v : usual; } catch { return usual; } };
+  const put = (v, keep) => { layout.player.eye = v; slide.value = v; numEl.textContent = v + ' cm'; if (keep) try { if (v === usual) localStorage.removeItem(KEY); else localStorage.setItem(KEY, v); } catch { /* nowhere to keep it */ } };
+  put(poseName ? usual : get(), false);
+  slide.addEventListener('input', () => put(+slide.value, true));
+  document.getElementById('eyeReset').addEventListener('click', () => put(usual, true));
+}
+
 window.__set = sim.set;
 window.__bench = sim.bench;
 window.__state = () => ({ ...sim.set({}), level: LEVEL, tool: view.tool, blowing: +view.blowing.toFixed(2), vac: { load: view.vac.load, capacity: view.vac.capacity, full: view.vac.full, sucking: +view.vac.sucking.toFixed(2), firing: +view.vac.firing.toFixed(2), shots: view.vac.shots, air: view.vac.air.n }, jet: { owned: view.jet.owned, on: view.jet.on, fuel: +view.jet.fuel.toFixed(2), height: Math.round(view.jet.height) }, won: sim.economy.won, gate: sim.atGate(), ghost: view.ghost && { ...view.ghost },
@@ -34,13 +44,23 @@ poseName === null ? play() : pose();
 async function play() {
   document.title = `Sweep — ${level.name}`;
   if (saved) sim.restore({ ...saved, place: saved.levels[LEVEL] }); else sim.spawn();
-  const further = Math.max(LEVEL, saved ? saved.reached : 1) >= 2; sim.sellBlower(further); sim.sellHelpers(further); sim.sellVac(Math.max(LEVEL, saved ? saved.reached : 1) >= 3); sim.sellJet(Math.max(LEVEL, saved ? saved.reached : 1) >= 3);      // the shops grow with the second level, and the third
+  const reached = TOWER ? 1 : Math.max(level.side ? 1 : LEVEL, saved ? saved.reached : 1), further = reached >= 2; sim.sellBlower(further); sim.sellHelpers(further); sim.sellVac(reached >= 3); sim.sellJet(reached >= 3);      // the shops grow with the second level, and the third
   const audio = createAudio(), keep = saving();
-  initInput(canvas, startEl, audio, {
+  const input = initInput(canvas, startEl, audio, {
+    menu(show) { hud.menu(show); },
+    used() {},
     travel(back) { const g = sim.atGate(); if (!g) return; if (back) { if (g.back || g.to < LEVEL) audio.leave(() => keep.leaveFor(g.back || g.to)); } else if (g.open) audio.leave(() => keep.leaveFor(g.to)); },
     wiping(on) { audio.hold(on); hud.note(on ? 'keep holding R to wipe the save and start over' : '', on ? 5 : 0); },
     wipe() { if (keep.wipe()) hud.note('save wiped: starting over', 4); },
   });
+  {                                        // the reset button, top right: held for two seconds it wipes the save, as holding R does
+    const el = document.getElementById('reset'), HOLD = 2000; let timer = 0;
+    const stop = () => { if (!timer) return; clearTimeout(timer); timer = 0; el.classList.remove('held'); audio.hold(false); };
+    el.addEventListener('pointerdown', e => { if (e.button || timer) return; e.preventDefault(); el.classList.add('held'); audio.hold(true); timer = setTimeout(() => { stop(); if (keep.wipe()) hud.note('everything reset: starting over', 4); }, HOLD); });
+    for (const type of ['pointerup', 'pointerleave', 'pointercancel']) el.addEventListener(type, stop);
+    el.addEventListener('click', e => e.stopPropagation()); el.addEventListener('keydown', e => e.preventDefault());
+  }
+  hud.onMenuClose = () => input.setMenu(false); hud.onMenuOpen = () => input.setMenu(true);
   // Picture quality: fixed by the URL, or chosen by the governor, starting from the rung this tab last settled on.
   const fixed = fromUrl(location.search), RUNG = 'sweep.rung';
   const remembered = () => { try { return +sessionStorage.getItem(RUNG) || 0; } catch { return 0; } };
@@ -57,25 +77,24 @@ async function play() {
   document.addEventListener('visibilitychange', () => { if (governor) governor.pause(); });
   const describe = () => `${governor ? `rung ${governor.rung} ` : ''}${quality.name}${stage.gpuMs === null ? '' : `, GPU ${stage.gpuMs.toFixed(1)} ms`}`;
   let last = performance.now(), acc = 0, fpsAvg = 60, physAvg = 0, tick = 0;
+  // While the start or pause screen is up nothing moves (&run in the address keeps it going, for tests that drive the page without the mouse).
+  const RUN = /[?&]run\b/.test(location.search), frozen = () => !RUN && !startEl.classList.contains('hidden');
   requestAnimationFrame(function frame(t) {
     requestAnimationFrame(frame);
     if (governor) govern(t - last);
-    const ft = Math.max(0, Math.min(0.05, (t - last) / 1000)); last = t; acc += ft;
+    const ft = frozen() ? 0 : Math.max(0, Math.min(0.05, (t - last) / 1000)); last = t; acc += ft;
     arrowLook(ft);
     let n = Math.floor(acc / sim.DT);
     if (n > 4) { n = 4; acc = 0; } else acc -= n * sim.DT;
     const t0 = performance.now();
     for (let s = 0; s < n; s++) sim.step(n - s);
-    sim.collect(ft);
-    sim.updatePlants(ft);
-    sim.updateGround(ft);
+    if (ft > 0) { sim.collect(ft); sim.updatePlants(ft); sim.updateGround(ft); }
     physAvg += (performance.now() - t0 - physAvg) * 0.05;
     if (ft > 0) fpsAvg += (1 / ft - fpsAvg) * 0.05;
-    sim.updateFalling(ft);
-    sim.easeVisuals(); sim.setTime(t / 1000);
+    if (ft > 0) { sim.updateFalling(ft); sim.easeVisuals(); sim.setTime(t / 1000); }
     audio.update(view, sim.economy, ft);
     stage.render(view, camFeel(eyes(), view, sim.economy, ft), ft);
-    keep.tick(t); if (view.ghost) hud.drawToast(); hud.drawFuel();
+    keep.tick(t); if (view.ghost) hud.drawToast(); hud.drawFuel(); hud.drawUse(); hud.drawAir();
     if (++tick % 12 === 0) { sim.checkCleared(); hud.update({ fps: fpsAvg.toFixed(0), phys: physAvg.toFixed(2), quality: describe() }); }
   });
 }
@@ -84,15 +103,15 @@ async function play() {
 function saving() {
   const SAVE_EVERY = 2000;
   let old = saved, seen = sim.changeCount(), last = -SAVE_EVERY, over = false;
-  const write = goTo => { if (over) return; old = mergeSave(old, LEVEL, sim.snapshot()); if (goTo) { old.level = goTo; old.reached = Math.max(old.reached, goTo); } writeSave(store, old); };
-  const load = change => { over = true; const u = new URL(location.href); u.searchParams.delete('level'); change(u.searchParams); location.replace(u); };
+  const write = goTo => { if (over) return; old = mergeSave(old, LEVEL, sim.snapshot(), !!level.side); if (goTo && !level.side) { old.level = goTo; old.reached = Math.max(old.reached, goTo); } writeSave(store, old); };
+  const load = change => { over = true; const u = new URL(location.href); u.searchParams.delete('level'); if (TOWER) u.searchParams.set('tower', ''); change(u.searchParams); location.replace(u); };
   window.addEventListener('pagehide', () => write());
   return {
     tick(t) { const n = sim.changeCount(); if (n !== seen && t - last >= SAVE_EVERY) { seen = n; last = t; write(); } },
     leaveFor(to) { write(to); load(p => { if (p.has('fresh')) p.set('fresh', '2'); }); },
     wipe() {                               // true: started over right here; false: the first level has to be loaded
       clearSave(store); old = null;
-      if (LEVEL !== 1) { load(p => { if (p.has('fresh')) p.set('fresh', '1'); }); return false; }
+      if (LEVEL !== (TOWER ? TOWER_TOP : 1)) { load(p => { if (p.has('fresh')) p.set('fresh', '1'); }); return false; }
       sim.restart(); sim.sellBlower(false); sim.sellHelpers(false); sim.sellVac(false); sim.sellJet(false); seen = sim.changeCount(); return true;
     },
   };

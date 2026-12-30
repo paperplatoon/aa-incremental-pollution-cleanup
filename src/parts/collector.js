@@ -2,9 +2,10 @@
 // bottom, a cream-and-teal enamel housing beyond it (porthole, gauge, exhaust), and a mast with a lamp, an anemometer
 // and a pennant. (The rim plate, hazard stripes and reach ring are painted by ground.js.)
 //
-// Everything is built once. Moving bits carry a group number and are posed in the vertex shader (POSE), which the
+// Everything is built once, where layout.js puts it, and carried to where view.collector says it stands. Moving bits carry a group number and are posed in the vertex shader (POSE), which the
 // colour and the shadow programs share. Draws: opaque 2 (machine, shaft), shadow 1 (machine), transparent 2 (glass, puffs).
 import { srgb } from '../look.js';
+import { building } from '../building.js';
 
 const ART = {
   // ── colours (as picked on screen)
@@ -62,6 +63,7 @@ const ART = {
   plate: { y: -18.5, z: 63, w: 12.5, h: 6.5 },
   exhaust: { x: 96, y: 21, r: 3.3, top: 133 },
   mast: { r: 1.9, top: 249, lampR: 8.2, lampZ: 253, cupsZ: 289, cupArm: 13, cupR: 4.2, flagZ: 222, flagLen: 40, flagH: 9 },
+  mastIndoors: { top: 209, lampZ: 213, cupsZ: 249, flagZ: 190 },      // shorter, to stand clear of a 280 cm ceiling
   lip: { inner: 0.7, outer: 3.0, height: 2.0 },                       // rolled edge: overhang into the hole, width outside it, height
   shaft: { hopperZ: -78, throatR: 25, throatZ: -86, floorZ: -101, drumR: 8.6, tooth: 2.6, drumX: 11.6, drumZ: -90.5 },
                                            // falling pieces vanish at z = -78, so the hopper starts there
@@ -136,7 +138,7 @@ function modeller({ norm3, cross }) {
 
 export function createCollector({ gl, layout, kit }) {
   const K = layout.collector, g = kit.glsl, A = ART, { x: cx, y: cy, intakeR: R0 } = K, mp = layout.mastPos();
-  const B = A.body, D = A.duct, Po = A.port, Di = A.dial, Pl = A.plate, Ex = A.exhaust, Ma = A.mast, Sh = A.shaft, UP = [0, 0, 1], FACE = [-1, 0, 0];
+  const B = A.body, D = A.duct, Po = A.port, Di = A.dial, Pl = A.plate, Ex = A.exhaust, Ma = layout.ceiling ? { ...A.mast, ...A.mastIndoors } : A.mast, Sh = A.shaft, UP = [0, 0, 1], FACE = [-1, 0, 0];
   const front = cx + B.front, midX = front + B.depth / 2, dialAt = [front - 1.2, cy + Di.y, Di.z], hinge = [cx + Ex.x + Ex.r + 0.6, cy + Ex.y, Ex.top + 0.5];
 
   // ───────────── The machine ─────────────
@@ -264,11 +266,22 @@ export function createCollector({ gl, layout, kit }) {
   }
 
   // ───────────── Shaders ─────────────
+  // Everything is modelled where layout.js puts the collector, its machine towards +x. uSeat carries it to where it stands now: xy, how far
+  // the hole has moved; zw, cos − 1 and sin of its turn. Only the pyramid's collectors can move: elsewhere the shaders do without.
+  const MOVES = !!building && building.kind === 'grid';
+  const SEAT = MOVES ? `uniform vec4 uSeat;
+vec2 swing(vec2 d){ return vec2(d.x*uSeat.z - d.y*uSeat.w, d.x*uSeat.w + d.y*uSeat.z); }      // what turning adds to a direction …
+vec2 unswing(vec2 d){ return vec2(d.x*uSeat.z + d.y*uSeat.w, d.y*uSeat.z - d.x*uSeat.w); }    // … and what turning it back does
+vec2 seated(vec2 p){ return p + (swing(p - ${g([cx, cy])}) + uSeat.xy); }
+vec3 seated(vec3 p){ return vec3(seated(p.xy), p.z); }
+vec3 turned(vec3 n){ n.xy += swing(n.xy); return n; }
+vec3 local(vec3 n){ n.xy += unswing(n.xy); return n; }
+` : '\n#define seated(p) (p)\n#define turned(n) (n)\n#define local(n) (n)\n';
   const POSE = `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in vec4 aD;    // aD: material, group, index, occlusion
 uniform vec4 uTurn;      // cups, drums, needle, flap: angles
 uniform vec4 uLive;      // tumbler phase, lamp, suckVis, intake radius
-vec3 rotX(vec3 v, float a){ float c = cos(a), s = sin(a); return vec3(v.x, c*v.y - s*v.z, s*v.y + c*v.z); }
+${SEAT}vec3 rotX(vec3 v, float a){ float c = cos(a), s = sin(a); return vec3(v.x, c*v.y - s*v.z, s*v.y + c*v.z); }
 vec3 rotY(vec3 v, float a){ float c = cos(a), s = sin(a); return vec3(c*v.x + s*v.z, v.y, c*v.z - s*v.x); }
 vec3 rotZ(vec3 v, float a){ float c = cos(a), s = sin(a); return vec3(c*v.x - s*v.y, s*v.x + c*v.y, v.z); }
 void pose(out vec3 p, out vec3 n){
@@ -310,9 +323,8 @@ vec3 sunSpec(vec3 n, vec3 v, float power, float k, float sh){ return min(uSunCol
 `;
   const surface = kit.program('collector', POSE + `
 out vec3 vN; out vec3 vW; out vec3 vL; flat out float vMat; flat out float vI; out float vAo; out float vS;
-void main(){ vec3 p, n; pose(p, n); vN = n; vW = p; vL = aPos; vMat = aD.x; vI = aD.z; vS = aD.z; vAo = aD.w; gl_Position = uVP*vec4(p, 1.0); }`, SURFACE + `
-in vec3 vN; in vec3 vW; in vec3 vL; flat in float vMat; flat in float vI; in float vAo; in float vS;
-uniform vec4 uLive; out vec4 o;
+void main(){ vec3 p, n; pose(p, n); p = seated(p); n = turned(n); vN = n; vW = p; vL = aPos; vMat = aD.x; vI = aD.z; vS = aD.z; vAo = aD.w; gl_Position = uVP*vec4(p, 1.0); }`, SURFACE + `
+in vec3 vN; in vec3 vW; in vec3 vL; flat in float vMat; flat in float vI; in float vAo; in float vS; ${SEAT}uniform vec4 uLive; out vec4 o;
 void main(){
   int m = int(vMat + 0.5);
   vec3 v = normalize(uEye - vW), n = normalize(vN), c = vec3(0.0);
@@ -323,13 +335,13 @@ void main(){
     o = vec4(mix(${g(A.lamp.idle)}, ${g(A.lamp.flash)}, uLive.y)*(0.55 + 0.45*core), 1.0); return;
   }
   if (m == ${M.DRUM} || m == ${M.TUMBLE}) {                                         // inside the porthole: lit by its own lamp
-    vec3 toLamp = vec3(${g(front - 1)}, ${g(cy + Po.y)}, ${g(Po.z + Po.r * 0.8)}) - vW; float d2 = dot(toLamp, toLamp);
+    vec3 toLamp = seated(vec3(${g(front - 1)}, ${g(cy + Po.y)}, ${g(Po.z + Po.r * 0.8)})) - vW; float d2 = dot(toLamp, toLamp);
     vec3 warm = ${g(A.windowLight.color)}*mix(${g(A.windowLight.idle)}, ${g(A.windowLight.busy)}, uLive.z);
     vec3 e = warm*(0.35 + 1.1*max(dot(n, normalize(toLamp)), 0.0)*220.0/(120.0 + d2)) + hemisphere(n)*0.35;
     vec3 a;
     if (m == ${M.DRUM}) {
       float ang = atan(port.y, port.x) + uLive.x*2.5, r = length(port);
-      a = ${g(A.drum)}; vec2 cell = abs(n.x) > 0.5 ? vec2(ang*3.8197, r/3.2) : vec2(ang*3.8197, vL.x/3.2);
+      a = ${g(A.drum)}; vec2 cell = abs(local(n).x) > 0.5 ? vec2(ang*3.8197, r/3.2) : vec2(ang*3.8197, vL.x/3.2);
       vec2 h = (fract(cell) - 0.5)*vec2(max(r, 4.0)*0.2618, 3.2);
       a *= mix(1.0, 0.25, (1.0 - smoothstep(0.75, 1.0, length(h)))*step(4.0, r));     // perforations
       e *= vAo;
@@ -391,7 +403,7 @@ void main(){
   } else c = shade(${g(A.needle)}, n, sh);
   o = vec4(applyFog(c, vW), 1.0);
 }`);
-  const depth = kit.program('collector shadow', POSE + 'void main(){ vec3 p, n; pose(p, n); gl_Position = uSunVP*vec4(p, 1.0); }', 'void main(){}');
+  const depth = kit.program('collector shadow', POSE + 'void main(){ vec3 p, n; pose(p, n); p = seated(p); gl_Position = uSunVP*vec4(p, 1.0); }', 'void main(){}');
 
   // The ground casts no shadow, so the shaft works out for itself which of its points the sun reaches through the hole.
   const pit = kit.program('collector shaft', POSE + `
@@ -399,22 +411,23 @@ out vec3 vN; out vec3 vW; out vec3 vL; flat out float vMat;
 void main(){
   vec3 p, n; pose(p, n);
   p.xy = ${g([cx, cy])} + (p.xy - ${g([cx, cy])})*(uLive.w/${g(R0)});
+  p = seated(p); n = turned(n);
   vN = n; vW = p; vL = aPos; vMat = aD.x; gl_Position = uVP*vec4(p, 1.0);
 }`, SURFACE + `
-in vec3 vN; in vec3 vW; in vec3 vL; flat in float vMat; uniform vec4 uLive; out vec4 o;
+in vec3 vN; in vec3 vW; in vec3 vL; flat in float vMat; uniform vec4 uLive; ${SEAT}out vec4 o;
 void main(){
-  int m = int(vMat + 0.5); vec2 C = ${g([cx, cy])};
+  int m = int(vMat + 0.5); vec2 C0 = ${g([cx, cy])}, C = C0${MOVES ? ' + uSeat.xy' : ''};           // the hole's middle: as modelled (for vL), and in the world (for vW)
   vec3 v = normalize(uEye - vW), n = normalize(vN); float R = uLive.w, depth = max(-vW.z, 0.0);
   vec3 amber = ${g(A.glow.color)}*(mix(${g(A.glow.idle)}, ${g(A.glow.busy)}, uLive.z) + ${g(A.glow.flash)}*uLive.y);
   if (m == ${S.GLOW}) {
     float r = length(vW.xy - C)/${g(Sh.throatR)};
     o = vec4(amber*(1.15 - 0.55*r*r), 1.0); return;
   }
-  vec2 mouth = vec2(vL.y - C.y, vL.z - ${g(D.mouthZ)});
-  if (m == ${S.WALL} && vL.x > C.x && dot(mouth, mouth) < ${g((D.mouthR + 0.4) ** 2)}) discard;
+  vec2 mouth = vec2(vL.y - C0.y, vL.z - ${g(D.mouthZ)});
+  if (m == ${S.WALL} && vL.x > C0.x && dot(mouth, mouth) < ${g((D.mouthR + 0.4) ** 2)}) discard;
   vec3 c = ${g(A.shaftSteel)}; float gloss = 0.5, dark = 1.0;
   if (m == ${S.WALL} || m == ${S.HOPPER}) {
-    vec2 d = vL.xy - C; float ang = atan(d.y, d.x), fw = fwidth(vL.z) + 0.02;
+    vec2 d = vL.xy - C0; float ang = atan(d.y, d.x), fw = fwidth(vL.z) + 0.02;
     float w = ${g(TAU * R0 / 8)}, s = (ang/6.2831853 + 0.5)*8.0*w + 0.5*w, row = floor((vL.z + 3.0)/-25.0);
     s += mod(row, 2.0)*w*0.5;
     vec2 e = vec2(min(mod(s, w), w - mod(s, w)), 1e3);                               // distance to the plate's side seam
@@ -429,12 +442,12 @@ void main(){
       dark *= 1.0 - 0.45*(1.0 - in1)*(1.0 - smoothstep(0.9, 1.7, r));               // grime around each head
       dark *= mix(0.35, 1.0, smoothstep(0.10, 0.22 + fw, min(e.x, eh)));
     }
-    vec3 T = normalize(vec3(-d.y, d.x, 0.0)); n = normalize(n + (T*b.x + vec3(0.0, 0.0, 1.0)*b.y)*0.8);
+    vec3 T = turned(normalize(vec3(-d.y, d.x, 0.0))); n = normalize(n + (T*b.x + vec3(0.0, 0.0, 1.0)*b.y)*0.8);
     float streak = vnoise(vec2(s/1.7, vL.z/19.0))*0.6 + vnoise(vec2(s/6.0, vL.z/11.0))*0.4;
     c = mix(c, ${g(A.rust)}, smoothstep(0.52, 0.78, streak)*0.38)*(0.8 + 0.4*vnoise(vec2(s, vL.z)/3.0));
   } else if (m == ${S.SHREDDER}) { c = ${g(A.shredder)}; gloss = 0.9; }
   else if (m == ${S.STEEL}) { c = mix(${g(A.lipSteel)}, ${g(A.mud)}, 0.35*smoothstep(0.4, 0.7, vnoise(vL.xy/5.0))); gloss = 0.9; }
-  else if (m == ${S.DUCT}) { dark = 1.0 - 0.9*smoothstep(${g(R0)}, ${g(R0 + 9)}, vL.x - C.x); }
+  else if (m == ${S.DUCT}) { dark = 1.0 - 0.9*smoothstep(${g(R0)}, ${g(R0 + 9)}, vL.x - C0.x); }
   c *= dark;
   // sun: follow the ray up to ground level. It must come out inside the hole, and nothing up there may be in its way.
   vec3 exitAt = vW + uSunDir*(depth/uSunDir.z);
@@ -453,21 +466,21 @@ void main(){
 }`);
 
   const pane = kit.program('collector glass', POSE + `
-out vec3 vN; out vec3 vW; flat out float vMat;
-void main(){ vN = aN; vW = aPos; vMat = aD.x; gl_Position = uVP*vec4(aPos, 1.0); }`, SURFACE + `
-in vec3 vN; in vec3 vW; flat in float vMat; uniform vec4 uLive; out vec4 o;                       // premultiplied
+out vec3 vN; out vec3 vW; out vec2 vL; flat out float vMat;
+void main(){ vN = turned(aN); vW = seated(aPos); vL = aPos.xy; vMat = aD.x; gl_Position = uVP*vec4(vW, 1.0); }`, SURFACE + `
+in vec3 vN; in vec3 vW; in vec2 vL; flat in float vMat; uniform vec4 uLive; ${SEAT}out vec4 o;                       // premultiplied
 void main(){
   int m = int(vMat + 0.5);
   if (m == ${GL.CONTACT}) {
-    vec2 q = abs(vW.xy - ${g([midX, cy])}) - ${g([B.depth / 2 - 14, B.width / 2 - 14])}; float d = length(max(q, 0.0));
-    float hole = smoothstep(${g(R0 + 4)}, ${g(R0 + 9)}, length(vW.xy - ${g([cx, cy])}));
-    o = vec4(0.0, 0.0, 0.0, ${g(A.contact)}*pow(1.0 - smoothstep(0.0, 28.0, d), 1.5)*hole); return;
+    vec2 q = abs(vL - ${g([midX, cy])}) - ${g([B.depth / 2 - 14, B.width / 2 - 14])}; float d = length(max(q, 0.0));
+    float hole = smoothstep(${g(R0 + 4)}, ${g(R0 + 9)}, length(vL - ${g([cx, cy])}));
+    o = vec4(0.0, 0.0, 0.0, ${g(A.contact)}*pow(1.0 - smoothstep(0.0, 28.0, d), 1.5)*hole${layout.ceiling ? '*(1.0 - fogAmount(vW))' : ''}); return;      // indoors the haze is thick enough to hide it
   }
   vec3 v = normalize(uEye - vW), n = normalize(vN); float nv = dot(n, v); if (nv < 0.0) { n = -n; nv = -nv; }
   vec3 r = reflect(-v, n); float f = fres(${g(A.glass.f0)}, nv), sh = sunShadow(vW, n);
   vec3 c = seen(r)*f*${g(A.glass.reflect)} + sunSpec(n, v, ${g(A.glass.power)}, 1.5, sh);
   // a soft window-shaped glint, up and to the left, so the glass reads even in the housing's own shade
-  if (m != ${GL.LAMP}) { float s = r.z*0.8 + r.y*0.6; c += seen(vec3(0.0, 0.0, 1.0))*0.22*smoothstep(0.30, 0.36, s)*(1.0 - smoothstep(0.52, 0.58, s)); }
+  if (m != ${GL.LAMP}) { float s = r.z*0.8 + local(r).y*0.6; c += seen(vec3(0.0, 0.0, 1.0))*0.22*smoothstep(0.30, 0.36, s)*(1.0 - smoothstep(0.52, 0.58, s)); }
   float a = ${g(A.glass.body)} + f*0.7;
   if (m == ${GL.LAMP}) {
     vec3 bulb = mix(${g(A.lamp.idle)}, ${g(A.lamp.flash)}, uLive.y);
@@ -477,11 +490,11 @@ void main(){
 }`);
 
   const smoke = kit.program('collector puffs', `
-layout(location=0) in vec2 aPos; uniform float uAge[${N_PUFF}]; out vec2 vQ; out float vA; flat out float vS; out vec3 vW;
+layout(location=0) in vec2 aPos; uniform float uAge[${N_PUFF}]; ${SEAT}out vec2 vQ; out float vA; flat out float vS; out vec3 vW;
 void main(){
   int p = gl_InstanceID/${N_SPRITE}; float k = float(gl_InstanceID - p*${N_SPRITE}), t = uAge[p], seed = hash21(vec2(float(p), k + 3.0));
   float live = step(0.0, t)*step(t, 1.0), e = 1.0 - (1.0 - t)*(1.0 - t);
-  vec3 c = ${g([cx + Ex.x, cy + Ex.y, Ex.top + 1])} + vec3(${g(A.puffs.drift)}*t*(0.7 + 0.6*seed), ${g(A.puffs.rise)}*e*(0.72 + 0.16*k));
+  vec3 c = seated(${g([cx + Ex.x, cy + Ex.y, Ex.top + 1])}) + vec3(${g(A.puffs.drift)}*t*(0.7 + 0.6*seed), ${g(A.puffs.rise)}*e*(0.72 + 0.16*k));
   c.xy += vec2(cos(seed*40.0), sin(seed*40.0))*5.0*e;
   float r = mix(${g(A.puffs.size[0])}, ${g(A.puffs.size[1])}, e)*(0.75 + 0.4*seed)*live;
   vQ = aPos; vS = seed*20.0 + t; vA = ${g(A.puffs.opacity)}*smoothstep(0.0, 0.08, t)*(1.0 - t)*(1.0 - t);
@@ -498,9 +511,10 @@ void main(){
 
   const body = machine(), hole = shaft(), panes = glass();
   const turn = new Float32Array(4), live = new Float32Array(4), ages = new Float32Array(N_PUFF).fill(-1), born = new Float32Array(N_PUFF).fill(-1e6);
+  const seat = new Float32Array(4); let carried = false;           // uSeat; on the player's back: nothing of it is drawn
   let lastLamp = 0, lastPuff = -1e6, next = 0, needle = 0, flap = 0, tumble = 0, puffing = false;
   const wrapTurn = a => a % (TAU * 60);
-  function set(prog) { gl.useProgram(prog.p); gl.uniform4fv(prog.u.uTurn, turn); gl.uniform4fv(prog.u.uLive, live); }
+  function set(prog) { gl.useProgram(prog.p); gl.uniform4fv(prog.u.uTurn, turn); gl.uniform4fv(prog.u.uLive, live); if (MOVES) gl.uniform4fv(prog.u.uSeat, seat); }
   return {
     triangles: { machine: body.tris, shaft: hole.tris, glass: panes.tris, puffs: N_PUFF * N_SPRITE * 2 },
     update(view, dt) {
@@ -521,11 +535,14 @@ void main(){
       turn[2] = (needle * 2 - 1) * A.gauge.sweep + Math.sin(t * 31) * A.gauge.tremble * V;      // clockwise as the player sees it
       turn[3] = A.flap.rest * (1 + 0.5 * V * Math.sin(t * 23)) + A.flap.open * flap;
       live[0] = tumble; live[1] = lamp; live[2] = V; live[3] = C.intakeR;
+      const at = view.collector, still = at.x === cx && at.y === cy && at.yaw === 0; carried = at.carried;
+      seat[0] = at.x - cx; seat[1] = at.y - cy; seat[2] = still ? 0 : Math.cos(at.yaw) - 1; seat[3] = still ? 0 : Math.sin(at.yaw);
     },
-    drawShadow() { set(depth); body.draw(); },
-    drawOpaque() { set(surface); body.draw(); set(pit); hole.draw(); },
+    drawShadow() { if (carried) return; set(depth); body.draw(); },
+    drawOpaque() { if (carried) return; set(surface); body.draw(); set(pit); hole.draw(); },
     drawTransparent() {
-      if (puffing) { gl.useProgram(smoke.p); gl.uniform1fv(smoke.u.uAge, ages); kit.quad.draw(N_PUFF * N_SPRITE); }
+      if (carried) return;
+      if (puffing) { gl.useProgram(smoke.p); gl.uniform1fv(smoke.u.uAge, ages); if (MOVES) gl.uniform4fv(smoke.u.uSeat, seat); kit.quad.draw(N_PUFF * N_SPRITE); }
       gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); set(pane); panes.draw();
     },
     dispose() { body.dispose(); hole.dispose(); panes.dispose(); for (const p of [surface, depth, pit, pane, smoke]) gl.deleteProgram(p.p); },

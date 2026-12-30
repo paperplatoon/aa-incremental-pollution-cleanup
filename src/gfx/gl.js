@@ -26,6 +26,7 @@ export function viewMatrix(out, eye, right, up, fwd) {
 
 // ───────────── Shared GLSL ─────────────
 export const SHADOW_UNIT = 7;            // texture unit reserved for the shadow map; parts use 0–5
+export const AIR_UNIT = 6;               // and for the map of the rooms' air, indoors only
 
 // One uniform block, filled once per pass by the stage. Every program built with kit.program can read it.
 const FRAME_FIELDS = [                   // vec4-packed so the layout is obvious
@@ -76,8 +77,30 @@ vec3 hemisphere(vec3 n){ return mix(uGroundAmbient, uSkyAmbient, n.z*0.5 + 0.5);
 // The one lighting model: sun diffuse * shadow + hemisphere ambient.
 vec3 shade(vec3 albedo, vec3 n, float shadow){ return albedo*(uSunColor*(max(dot(n, uSunDir), 0.0)*shadow) + hemisphere(n)); }
 vec3 lit(vec3 albedo, vec3 n, vec3 wp){ return shade(albedo, n, dot(n, uSunDir) > 0.0 ? sunShadow(wp, n) : 0.0); }   // facing away: no need to look
-float fogAmount(vec3 wp){ return 1.0 - exp(-length(wp - uEye)*uFogDensity); }
+`;
+const FOG_GLSL = `float fogAmount(vec3 wp){ return 1.0 - exp(-length(wp - uEye)*uFogDensity); }
 vec3 applyFog(vec3 c, vec3 wp){ return mix(c, uFogColor, fogAmount(wp)); }
+`;
+
+// Indoors only (createKit's `indoor`): the air differs from room to room. uAirMap covers the world rectangle; r: haze, 0 clear … 1 thick with
+// fumes; g: how much of the lamps' light arrives there, about 1. Written by parts/building.js, both stages can read it. These replace the two
+// fog functions of LIGHT_GLSL, so every part gets the haze and the dimmer light of a foul room without knowing about it.
+const airGlsl = ({ W, H, height, look: A }) => `
+uniform mediump sampler2D uAirMap;
+vec2 airAt(vec2 p){ return textureLod(uAirMap, p/${glsl([W, H])}, 0.0).rg; }
+// Mean haze from the eye to wp, over the part of the way that lies below the ceiling (y: that part's length, cm)
+vec2 hazeTo(vec3 wp){
+  vec3 a = uEye; if (a.z > ${flt(height)}) a = mix(wp, a, clamp((${flt(height)} - wp.z)/(a.z - wp.z), 0.0, 1.0));
+  vec2 d = wp.xy - a.xy;
+  float h = 0.5*(airAt(a.xy).r + airAt(wp.xy).r) + airAt(a.xy + d*0.25).r + airAt(a.xy + d*0.5).r + airAt(a.xy + d*0.75).r;
+  return vec2(h*0.25, length(wp - a));
+}
+vec3 roomLight(vec2 p){ vec2 a = airAt(p); return mix(${glsl(A.lightClear)}, ${glsl(A.lightFoul)}, a.r)*a.g; }
+`;
+const airFogGlsl = ({ look: A }) => `
+float fogAmount(vec3 wp){ vec2 h = hazeTo(wp); return 1.0 - exp(-(length(wp - uEye)*uFogDensity + h.x*h.y*${flt(A.density)})); }
+vec3 applyHaze(vec3 c, vec3 wp){ return mix(c, ${glsl(A.color)}, fogAmount(wp)); }                         // for what glows by itself
+vec3 applyFog(vec3 c, vec3 wp){ return applyHaze(c*roomLight(wp.xy), wp); }
 `;
 
 // Bake a look.js value into shader source.
@@ -90,7 +113,22 @@ export function getContext(canvas) {
   return gl;
 }
 
-export function createKit(gl, quality) {  // quality: the live values of quality.js; the stage changes them while the game runs
+export function createKit(gl, quality, indoor = null) {  // quality: the live values of quality.js; the stage changes them while the game runs. indoor: null, or { W, H, height, look: look.airMap }
+  // ── the rooms' air, indoors: one small float texture, clear until parts/building.js fills it
+  const AIR = indoor ? airGlsl(indoor) : '', FOG = indoor ? airFogGlsl(indoor) : FOG_GLSL;
+  let airTex = null, airW = 0, airH = 0;
+  function setAir(w, h, data) {          // data: w × h pairs (haze, light), row 0 at y = 0
+    if (!airTex) airTex = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + AIR_UNIT); gl.bindTexture(gl.TEXTURE_2D, airTex);
+    if (w === airW && h === airH) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, gl.RG, gl.FLOAT, data);
+    else {
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG16F, w, h, 0, gl.RG, gl.FLOAT, data); airW = w; airH = h;
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    }
+    gl.activeTexture(gl.TEXTURE0);
+  }
+  if (indoor) setAir(1, 1, new Float32Array([0, 1]));
+
   // ── programs
   function compile(type, src, name) {
     const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
@@ -103,8 +141,8 @@ export function createKit(gl, quality) {  // quality: the live values of quality
   }
   // program(name, vs, fs) → { p, u } with u.<uniform> locations. The Frame block, noise, lighting and fog are already included.
   function program(name, vs, fs) {
-    const head = `#version 300 es\nprecision highp float;\nprecision highp int;\n` + FRAME_GLSL + NOISE_GLSL;
-    const p = gl.createProgram(), a = compile(gl.VERTEX_SHADER, head + vs, name), b = compile(gl.FRAGMENT_SHADER, head + LIGHT_GLSL + fs, name);
+    const head = `#version 300 es\nprecision highp float;\nprecision highp int;\n` + FRAME_GLSL + NOISE_GLSL + AIR;
+    const p = gl.createProgram(), a = compile(gl.VERTEX_SHADER, head + vs, name), b = compile(gl.FRAGMENT_SHADER, head + LIGHT_GLSL + FOG + fs, name);
     gl.attachShader(p, a); gl.attachShader(p, b); gl.linkProgram(p);
     gl.deleteShader(a); gl.deleteShader(b);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`${name}: program does not link\n${gl.getProgramInfoLog(p)}`);
@@ -114,7 +152,7 @@ export function createKit(gl, quality) {  // quality: the live values of quality
     }
     const block = gl.getUniformBlockIndex(p, 'Frame');
     if (block !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, block, 0);
-    if (u.uShadowMap) { gl.useProgram(p); gl.uniform1i(u.uShadowMap, SHADOW_UNIT); gl.useProgram(null); }
+    if (u.uShadowMap || u.uAirMap) { gl.useProgram(p); if (u.uShadowMap) gl.uniform1i(u.uShadowMap, SHADOW_UNIT); if (u.uAirMap) gl.uniform1i(u.uAirMap, AIR_UNIT); gl.useProgram(null); }
     return { p, u, name };
   }
 
@@ -172,7 +210,7 @@ export function createKit(gl, quality) {  // quality: the live values of quality
     put([shadow.texelSize, shadow.normalBias, 1 / shadow.size, shadow.softness]); put([f.width, f.height, quality.msaa > 0 ? 1 : 0, quality.pcf]);
     gl.bindBuffer(gl.UNIFORM_BUFFER, ubo); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, uboData);
   }
-  const bindFrame = () => gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, ubo);
+  const bindFrame = () => { gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, ubo); if (airTex) { gl.activeTexture(gl.TEXTURE0 + AIR_UNIT); gl.bindTexture(gl.TEXTURE_2D, airTex); gl.activeTexture(gl.TEXTURE0); } };
 
-  return { gl, quality, breathe, program, buffer, mesh, quad, QUAD, setFrame, bindFrame, glsl, SHADOW_UNIT, norm3, cross, dot3, scale3, mix, mix3, clamp01, mul4 };
+  return { gl, quality, breathe, program, buffer, mesh, quad, QUAD, setFrame, bindFrame, setAir, glsl, SHADOW_UNIT, norm3, cross, dot3, scale3, mix, mix3, clamp01, mul4 };
 }

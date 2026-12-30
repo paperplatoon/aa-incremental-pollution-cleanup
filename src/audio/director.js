@@ -16,6 +16,7 @@ const JET = { air: 12, ground: 15, lit: 0.3, out: 0.08, rest: 0.4, spark: 0.04, 
 const JET_JUMP = { height: 60, fuel: 0.1, landings: 1 };     // more than this in one frame is a load, a reset or a new tank, not flying
 const HEAR = { paws: 520, nap: 300 };      // cm at which a hedgehog walking, or asleep, falls silent
 const CONE_LOOKS = 700;                    // pieces looked at, at most, to guess how many the blower has in its cone
+const INDOOR = { follow: 0.5 };            // s: how quickly the foul air is felt when the player walks into another room
 const NAP = 0;                             // view.helpers.state: asleep
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
 
@@ -38,11 +39,13 @@ export function createDirector({ levels = gameLevels, goal = sim.GOAL, gate = ()
     pawNear: 0, pawPan: 0, pawWalked: 0,   // the hedgehog up and about that is heard best: 1 close by … 0 out of earshot; cm it walked since the last frame
     napNear: 0, napPan: 0,                 // the same for one asleep
     jet: 0, height: 0, climb: 0,           // the jetpack: its jets 0 … 1; the feet above the ground, cm; cm/s, negative when falling
+    indoor: false, room: 0, foul: 0,       // indoors: which room the player is in (0: the corridor and the doorways), and its air, 0 clear … 1 thick with fumes, eased
     aloft: 0, wash: 0,                     // how near the ceiling, 0 … 1; how near the ground the jets blow at: 1 on it … 0 out of reach
   };
   const lastPhase = new Float32Array(16);
   let lastTool = 0, lastGhost = -1, lastGate = false, lastQuarter = 0, lastHelped = 0, lastBurrows = 0;
   let jetOwned = false, jetHeight = 0, jetClimb = 0, jetFuel = 1, landings = 0, lit = false, flying = false, thirsty = false, sinceLit = 9;
+  let pots = 0, roomEvents = 0;
   let fresh = true, sampled = 0, lastNF = 0, lastN = 0;
   let binned = 0, scrap = 0, organic = 0, levelSum = 0, round = 0, restoration = 0, cleared = false, won = false, message = '';
   let px = 0, py = 0, hx = 0, hy = 0, down = false, thrust = 0;
@@ -125,8 +128,17 @@ export function createDirector({ levels = gameLevels, goal = sim.GOAL, gate = ()
     rememberJet(j);
   }
 
+  function roomAt(rooms, x, y) { for (let r = 1; r < rooms.length; r++) { const R = rooms[r]; if (x >= R.x0 && x <= R.x1 && y >= R.y0 && y <= R.y1) return r; } return 0; }
+  function breathe(view, dt) {             // dt null: as found
+    const B = view.building; frame.indoor = !!B; if (!B) { frame.room = frame.foul = 0; return; }
+    frame.room = roomAt(B.rooms, view.player.x, view.player.y); const foul = clamp01(1 - B.rooms[frame.room].air);
+    frame.foul = dt === null ? foul : frame.foul + (foul - frame.foul) * (1 - Math.exp(-dt / INDOOR.follow));
+    frame.headGreen = frame.footGreen = 0; // a floor, however restored
+  }
+
   function remember(view, economy, headX, headY) {
-    lastTool = toolOf(view); lastGhost = ghostOf(view); lastGate = !!gate(); lastQuarter = quarterOf(economy); lastHelped = helped(); lastBurrows = view.helpers ? view.helpers.n : 0;
+    lastTool = toolOf(view); lastGhost = ghostOf(view); lastGate = !!gate(); lastQuarter = quarterOf(economy);
+    pots = economy.pots || 0; roomEvents = view.building ? view.building.events : 0; lastHelped = helped(); lastBurrows = view.helpers ? view.helpers.n : 0;
     for (let i = 0; i < lastBurrows; i++) lastPhase[i] = view.helpers.phase[i];
     const p = view.player, n = Math.min(SAMPLE, view.N);
     for (let i = 0; i < n; i++) { lastX[i] = view.X[i]; lastY[i] = view.Y[i]; }
@@ -152,17 +164,21 @@ export function createDirector({ levels = gameLevels, goal = sim.GOAL, gate = ()
     frame.blownPieces = frame.blowing > 0.05 ? cone(view, fx, fy) : 0; listen(view); jetNow(view);
     const inAir = frame.height > JET.air; if (inAir) frame.blowing = frame.blownPieces = 0;
 
+    // A room swept clean. The sim's own count never moves on a load, so it is heard even when so much went at once that the rest looks like one
+    const swept = !fresh && !!view.building && view.building.events > roomEvents;
     if (fresh || jumped(view, economy, dt)) {                // shown as found
       fresh = false; frame.pushSpeed = frame.walkSpeed = frame.movingPieces = 0; frame.movingMix.fill(0);
-      jetAsFound(view.jet); remember(view, economy, headX, headY); return frame;
+      breathe(view, null); jetAsFound(view.jet); remember(view, economy, headX, headY); if (swept) emit('room-clean').kind = view.building.done; return frame;
     }
 
+    breathe(view, dt); if (swept) emit('room-clean').kind = view.building.done;      // kind: rooms clean so far
     if (economy.round > round) emit('mess-arrived');
     else {
       const gain = bankedEvents(view, economy);
       if (sumLevels() > levelSum && (economy.scrap < scrap + gain || economy.organic < organic)) emit('bought');      // hedgehogs' lessons cost organic matter
     }
-    for (let k = 0; k < PLANTS.length; k++) if (economy.planted[k] > lastPlanted[k]) emit('planted').kind = k;
+    if (view.building) { if (economy.pots > pots) emit('potted'); }
+    else for (let k = 0; k < PLANTS.length; k++) if (economy.planted[k] > lastPlanted[k]) emit('planted').kind = k;
     if (economy.message && economy.message !== message) emit('refused');
     if (view.helpers && view.helpers.n > lastBurrows) emit('dug');
     const nosed = helped() - lastHelped; if (nosed > 0) { const e = emit('helper-banked'); e.strength = Math.max(0.3, loudness(cd, 900)); e.pan = frame.suctionPan * 0.7; }

@@ -1,6 +1,7 @@
 // The sound director against the real simulation, stepped the way main.js steps it. No browser, no audio.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import * as sim from '../src/sim.js';
 import { createDirector } from '../src/audio/director.js';
 import { createComposer, chordAt, ladder, BEATS } from '../src/audio/music.js';
@@ -155,7 +156,7 @@ for (const [n, L] of Object.entries(SOUND.music.levels)) test(`music of level ${
   assert.ok(count[0] <= 3.5 && count[0.3] < count[0.6] && count[0.6] < count[1] && count[1] < 26, JSON.stringify(count));      // notes in 8 bars: grows, never busy
 });
 
-test('every cue the director can give has a limit on its voices', () => { for (const name of ['tool-swap', 'gate-prompt', 'leaving', 'arrived', 'ghost', 'milestone', 'wiping', 'dug', 'helper-banked', 'paw', 'sniff', 'snore', 'motif', 'pad', 'jet-ignite', 'landing', 'touch-down', 'jet-dry', 'jet-full']) assert.ok(SOUND.voices[name] > 0, name); });
+test('every cue the director can give has a limit on its voices', () => { for (const name of ['tool-swap', 'gate-prompt', 'leaving', 'arrived', 'ghost', 'milestone', 'wiping', 'dug', 'helper-banked', 'paw', 'sniff', 'snore', 'motif', 'pad', 'jet-ignite', 'landing', 'touch-down', 'jet-dry', 'jet-full', 'room-clean', 'potted', 'tick', 'breath']) assert.ok(SOUND.voices[name] > 0, name); });
 
 // The jetpack. The sim refuels on the ground only; heights in cm, fuel in seconds of thrust.
 const jets = seen => names(seen).filter(n => /^jet|^landing|^touch/.test(n));
@@ -203,4 +204,66 @@ test('in the air the broom, the blower and the boots are silent; the wind is not
 test('a view without a jetpack, from an older save or test, is tolerated', () => {
   const d = pilot(), old = Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(view), jet: { value: undefined } });
   for (let k = 0; k < 5; k++) { const f = d.update(old, economy, 1 / 60); assert.deepEqual([f.jet, f.height, f.climb, f.aloft, f.wash, f.events.length], [0, 0, 0, 0, 0, 0]); }
+});
+
+// The office. The sim is one level's for as long as it lives, so these run in a process of their own (as in levels.test.mjs).
+// fn gets h: { sim, view, economy, director(), run(d, frames) → [names of the events], frame(d) → the director's frame, stand(room) }
+function inOffice(fn) {
+  const at = f => JSON.stringify(new URL(`../src/${f}.js`, import.meta.url).href);
+  const code = `globalThis.location = { search: '?level=5' }; const sim = await import(${at('sim')}), { createDirector } = await import(${at('audio/director')}), { view, economy } = sim; let tick = 0;
+    const frame = (d, dt = 1 / 60) => { sim.step(2); sim.step(1); sim.collect(dt); sim.updatePlants(dt); sim.updateGround(dt); sim.updateFalling(dt); sim.easeVisuals(); if (++tick % 12 === 0) sim.checkCleared(); return d.update(view, economy, dt); };
+    const h = { sim, view, economy, frame, director: () => createDirector(), run(d, n) { const seen = []; for (let k = 0; k < n; k++) for (const e of frame(d).events) seen.push(e.type); return seen; }, stand(r) { const R = view.building.rooms[r]; sim.set({ x: (R.x0 + R.x1) / 2, y: (R.y0 + R.y1) / 2 }); } };
+    sim.seedRandom(7); sim.restart(); sim.set({ keys: [], acting: false }); h.stand(1); console.log(JSON.stringify(await (${fn})(h)));`;
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout);
+}
+
+test('office: a room swept clean is heard once, also when the last piece rolls out of the door', () => {
+  const r = inOffice(({ sim, view, director, run }) => {
+    const d = director(), out = { first: run(d, 30) }; sim.set({ sweptRooms: [1] }); out.swept = run(d, 120); sim.set({ sweptRooms: [1] }); out.again = run(d, 60); sim.set({ sweptRooms: [2, 3] }); out.two = run(d, 60);
+    sim.restart(); run(d, 2); const R = view.building.rooms[1]; sim.set({ pieces: [[240, R.y1 - 6, 0], [240, view.building.rooms[4].y1 - 200, 0], [900, 200, 0], [1400, 200, 0], [900, 1000, 0], [1400, 1000, 0], [800, 575, 0]], x: 240, y: R.y1 - 200, yaw: Math.PI / 2 }); run(d, 1);
+    sim.set({ acting: true, keys: ['KeyW'] }); out.rolled = run(d, 90).filter(n => n === 'room-clean').length; out.done = view.building.rooms[1].clean; return out;
+  });
+  assert.deepEqual(r.first, []); assert.deepEqual(r.swept, ['room-clean']); assert.deepEqual(r.again, []); assert.deepEqual(r.two, ['room-clean'], 'two in one frame: one cue');
+  assert.equal(r.done, true); assert.equal(r.rolled, 1);
+});
+
+test('office: a plant potted is heard once, as potted and not as planted', () => {
+  const r = inOffice(({ sim, view, economy, director, run }) => {
+    const d = director(); sim.set({ sweptRooms: [1], organic: 100 }); run(d, 5); sim.set({ pots: [[2, 0]] }); const out = { staged: run(d, 60) };
+    sim.set({ x: view.building.pots.X[3] - 40, y: view.building.pots.Y[3] + 30, organic: 100 }); run(d, 2); out.ok = sim.plant(0); out.real = run(d, 60); out.pots = economy.pots; return out;
+  });
+  assert.deepEqual(r.staged, ['potted']); assert.equal(r.ok, true); assert.deepEqual(r.real, ['potted']); assert.equal(r.pots, 2);
+});
+
+test('office: silent on the first frame of a loaded game, on a load in mid-game and on a restart', () => {
+  const r = inOffice(({ sim, director, run }) => {
+    sim.set({ sweptRooms: [1, 2], pots: [[2, 1], [3, 0.5]] }); sim.advance(1); const kept = sim.snapshot(), out = {}; sim.restart(); sim.restore(kept);
+    let d = director(); out.loaded = run(d, 30); sim.restart(); out.restarted = run(d, 30); sim.restore(kept); out.midgame = run(d, 30); return out;
+  });
+  assert.deepEqual(r, { loaded: [], restarted: [], midgame: [] });
+});
+
+test('office: the foul air follows the room the player stands in, and clears with it', () => {
+  const r = inOffice(({ sim, view, director, run, frame, stand }) => {
+    const d = director(), out = {}, now = () => { const f = frame(d); return [f.room, +f.foul.toFixed(2)]; }; out.first = now(); sim.set({ sweptRooms: [1], pots: [[2, 1], [3, 1]] }); let last = 1, rose = 0, step = 0;
+    for (let k = 0; k < 900; k++) { const f = frame(d).foul; rose = Math.max(rose, f - last); step = Math.max(step, last - f); last = f; } out.cleared = now(); out.rose = rose; out.step = step;
+    const D = view.building.rooms[1].door; sim.set({ x: D.x, y: D.y0 - 30, yaw: Math.PI / 2, keys: ['KeyW'] }); run(d, 2); const walk = []; for (let k = 0; k < 120; k++) { const f = frame(d); walk.push([f.room, f.foul]); } sim.set({ keys: [] });
+    out.jump = Math.max(...walk.map((w, k) => (k ? Math.abs(w[1] - walk[k - 1][1]) : 0))); out.end = walk.at(-1); out.air = view.building.rooms[0].air; sim.set({ x: D.x, y: D.y }); out.doorway = frame(d).room; stand(6); frame(d); out.sixth = now(); out.ground = [frame(d).headGreen, frame(d).footGreen]; return out;
+  });
+  assert.deepEqual(r.first, [1, 1]); assert.equal(r.cleared[0], 1); assert.ok(r.cleared[1] < 0.02, `${r.cleared}`); assert.ok(r.rose <= 0 && r.step < 0.05, `${r.rose} ${r.step}`);
+  assert.equal(r.end[0], 0); assert.ok(Math.abs(r.end[1] - (1 - r.air)) < 0.1 && r.end[1] > 0.5, `${r.end} ${r.air}`); assert.ok(r.jump < 0.05, `${r.jump}`); assert.equal(r.doorway, 0); assert.deepEqual(r.sixth, [6, 1]); assert.deepEqual(r.ground, [0, 0]);
+});
+
+test('office: vacuuming and firing never make the meter fall, which would look like a load and hide a cue', () => {
+  const r = inOffice(({ sim, view, economy, director, run, frame }) => {
+    const d = director(); sim.set({ lvl: { vac: 1 }, tool: 'vac' }); sim.herd(40, 300, 200, 40); sim.set({ x: 200, y: 200, yaw: 0 }); run(d, 2); let dips = 0, most = 0, last = economy.restoration; const seen = [], go = n => { for (let k = 0; k < n; k++) { for (const e of frame(d).events) seen.push(e.type); if (economy.restoration < last - 0.01) dips++; last = economy.restoration; most = Math.max(most, view.vac.load); } };
+    sim.set({ acting: true }); go(60); sim.set({ pots: [[0, 0]] }); go(60); sim.set({ acting: false, firing: true }); go(30); sim.set({ pots: [[1, 0]] }); go(90); return { dips, most, left: view.vac.load, potted: seen.filter(n => n === 'potted').length };
+  });
+  assert.ok(r.most >= 3 && r.left < r.most, JSON.stringify(r)); assert.equal(r.dips, 0); assert.equal(r.potted, 2);
+});
+
+test('outdoors nothing of the office is heard', () => {
+  const d = fresh(); assert.equal(view.building, null); const f = frame(d); assert.deepEqual([f.indoor, f.room, f.foul], [false, 0, 0]);
+  sim.set({ x: 200, y: 500, organic: 100 }); run(d, 2); assert.equal(sim.plant(0), true); assert.deepEqual(names(run(d, 30)), ['planted']);
 });

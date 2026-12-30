@@ -99,16 +99,71 @@ export const LEVELS = {
       { x: 430,  y: 260,  rx: 65,  ry: 42,  rot: 0.20,  seed: 6.1 },
     ],
   },
+  // An experiment, off the chain of gates: reached with ?level=5 or from the start screen. Indoors: walls, rooms, pots (building.js).
+  5: {
+    name: 'The Office', side: true,
+    world: { W: 1700, H: 1150 },
+    goal: 1000,                            // indoors: 600 for the litter, 400 for the potted plants, however many there are of either
+    density: 1, mix: [0.40, 0.14, 0.12, 0.12, 0.22],     // paper first, then packing foam
+    clumps: 0,
+    start: { x: 130, y: 575 }, collector: { x: 1570, y: 575 },      // the way in at the corridor's west end, the waste chute at its east end
+    gate: { to: 1, needsWon: false, near: 70 },
+    trees: 0, sign: [], puddles: [],
+    // One corridor along x, rooms south (y below it) and north of it. `to`: the x of a room's far wall; `door`: the middle of its
+    // doorway; `litter`: pieces it starts with; `pots`: where its plant pots stand, flush with the walls so nothing gets behind them.
+    building: {
+      height: 280, wall: 24, door: 120,
+      corridor: [475, 675], corridorLitter: 40, corridorPots: [[560, 495], [1100, 655]],
+      south: [
+        { name: 'Reception',    to: 480,  door: 240,  litter: 90,  pots: [[20, 20], [460, 20]] },
+        { name: 'Open office',  to: 1160, door: 830,  litter: 170, pots: [[524, 20], [832, 20], [1140, 20]] },
+        { name: 'Archive',      to: 1700, door: 1340, litter: 110, pots: [[1204, 20], [1680, 20]] },
+      ],
+      north: [
+        { name: 'Meeting room', to: 620,  door: 310,  litter: 140, pots: [[20, 1130], [600, 1130]] },
+        { name: 'Kitchenette',  to: 1080, door: 860,  litter: 90,  pots: [[664, 1130], [1060, 1130]] },
+        { name: 'Server room',  to: 1700, door: 1300, litter: 120, pots: [[1124, 1130], [1680, 1130]] },
+      ],
+    },
+  },
+  // The pyramid: a game of its own (?tower), with its own save. Floor n has n × n rooms round a lift shaft in the very middle; the
+  // lift goes down once a floor is clean. Only the broom can be upgraded. `tower`: the floor, counted from the top.
+  6: {
+    name: 'The Summit', tower: 1,
+    world: { W: 650, H: 650 },
+    goal: 200,                             // the pieces there are: the meter counts them
+    density: 1, mix: [0.30, 0.20, 0.15, 0.10, 0.25], clumps: 0,
+    start: { x: 110, y: 325 }, collector: { x: 441, y: 325 },      // the collector's hole right beside the lift
+    gate: { x: 325, y: 325, half: 0, near: 150, to: 7, needsWon: true },
+    trees: 0, sign: [], puddles: [],
+    building: { height: 300, wall: 25, door: 130, grid: 1, room: 650, core: 70, scrap: [100], organic: [100], names: ['The summit room'],      // pieces of each kind per room; in the pyramid every piece is worth 1
+      pollution: [100], charger: { x: 650, y: 540, nx: -1, ny: 0 }, bench: { x: 0, y: 488, nx: 1, ny: 0 } },      // pollution per room; the oxygen unit, on a wall, facing into the room
+  },
+  7: {
+    name: 'Second Floor', tower: 2,
+    world: { W: 1225, H: 1225 },
+    goal: 1000,
+    density: 1, mix: [0.30, 0.20, 0.15, 0.10, 0.25], clumps: 0,
+    start: { x: 545, y: 455, yaw: -2.356 }, collector: { x: 440, y: 540 },      // out of the lift, looking into the south-west room
+    gate: { x: 612.5, y: 612.5, half: 0, near: 150, to: 0, sealed: true, needsWon: true, back: 6 },      // the floor below is not built yet
+    trees: 0, sign: [], puddles: [],
+    // Rooms row by row, from y = 0 (south) up, west to east.
+    building: { height: 300, wall: 25, door: 130, grid: 2, room: 600, core: 70, scrap: [120, 140, 160, 180], organic: [100, 100, 100, 100], names: ['South-west room', 'South-east room', 'North-west room', 'North-east room'],
+      pollution: [150, 150, 150, 150], charger: { x: 450, y: 0, nx: 0, ny: 1 }, bench: { x: 0, y: 450, nx: 1, ny: 0 } },
+  },
 };
+export const TOWER_TOP = 6;
 
-// ?level=N, else where the save says the player is, else the first.
-export function resolveLevel(search, saved) {
+// ?level=N, else where the save says the player is, else the first (of the clearings, or of the pyramid).
+export function resolveLevel(search, saved, tower = false) {
   const asked = new URLSearchParams(search).get('level');
   if (asked && Object.hasOwn(LEVELS, asked)) return +asked;
-  return saved && Object.hasOwn(LEVELS, saved.level) ? saved.level : 1;
+  return saved && Object.hasOwn(LEVELS, saved.level) && !!LEVELS[saved.level].tower === tower ? saved.level : tower ? TOWER_TOP : 1;
 }
 const search = globalThis.location ? globalThis.location.search : '';
-export const store = openStore(search);    // null in pose mode, in tests, and where the browser keeps nothing
+const query = new URLSearchParams(search), asked = query.get('level');
+export const TOWER = query.has('tower') || !!(asked && Object.hasOwn(LEVELS, asked) && LEVELS[asked].tower);     // the pyramid, not the clearings
+export const store = openStore(search, TOWER ? { suffix: '.tower' } : {});    // null in pose mode, in tests, and where the browser keeps nothing
 export const saved = readSave(store);
-export const LEVEL = resolveLevel(search, saved);
+export const LEVEL = resolveLevel(search, saved, TOWER);
 export const level = LEVELS[LEVEL];

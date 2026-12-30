@@ -273,6 +273,85 @@ export const LEVEL_LOOK = {
       chimneys: { color: srgb(0.24, 0.21, 0.28), smoke: srgb(0.35, 0.31, 0.39) },
     },
   },
+  // The Office, indoors. Polluted: dim, green-yellow fumes under failing tubes. Restored: bright, neutral-warm, full of plants.
+  // Every room has its own air (airMap below); `polluted`/`restored` is the building as a whole.
+  5: {
+    sky: {                                             // no sky is drawn: these are what steel, enamel and tins mirror
+      horizon: { polluted: srgb(0.60, 0.59, 0.36), restored: srgb(0.80, 0.79, 0.74) },
+      zenith:  { polluted: srgb(0.56, 0.56, 0.42), restored: srgb(0.92, 0.91, 0.87) },
+    },
+    fog: { density: { polluted: 0.00004, restored: 0.00002 } },      // everywhere, on top of the rooms' own haze
+    sun: {                                             // the ceiling light: nearly straight down
+      dir: [0.26, 0.19, 0.945],
+      color: { polluted: srgb(0.98, 0.97, 0.88), restored: srgb(1.0, 0.96, 0.89) },
+      intensity: { polluted: 1.0, restored: 1.65 },
+    },
+    ambient: {                                         // sky: on floors; ground: on ceilings; walls get the middle
+      sky:    { polluted: [0.70, 0.69, 0.63], restored: [0.96, 0.94, 0.89] },
+      ground: { polluted: [0.66, 0.65, 0.57], restored: [0.94, 0.89, 0.79] },
+    },
+    shadow: { softness: 2.4 },
+    ground: {                                          // the floor's colour as litter reflects it
+      dirt: [srgb(0.36, 0.40, 0.36), srgb(0.44, 0.47, 0.42)], grass: [srgb(0.36, 0.40, 0.36), srgb(0.44, 0.47, 0.42)],
+    },
+    airMap: {                                          // the haze map's effect on every part of the scene (gfx/gl.js)
+      color: srgb(0.69, 0.69, 0.47),                   // fumes, sickly yellow-green
+      density: 0.0018,                                 // per cm in a foul room: 0.0017 loses half of what is 4 m away
+      lightClear: [1.0, 1.0, 1.0], lightFoul: [0.74, 0.76, 0.57],      // multiplies all light in a clear / a foul room
+    },
+    office: {
+      carpet: [srgb(0.40, 0.425, 0.405), srgb(0.48, 0.50, 0.475)], vinyl: srgb(0.58, 0.58, 0.52), stain: srgb(0.21, 0.19, 0.12), strip: srgb(0.62, 0.60, 0.55),
+      wall: srgb(0.87, 0.86, 0.80), grime: srgb(0.42, 0.38, 0.24), skirting: srgb(0.33, 0.35, 0.34), wallTop: srgb(0.30, 0.31, 0.31),
+      timber: srgb(0.60, 0.47, 0.34), metal: srgb(0.80, 0.81, 0.80), doorMetal: srgb(0.27, 0.34, 0.34), concrete: srgb(0.60, 0.59, 0.55),
+      ceiling: srgb(0.86, 0.86, 0.82), ceilingGrid: srgb(0.93, 0.93, 0.90), ceilingStain: srgb(0.52, 0.42, 0.24),
+      lampClear: srgb(1.0, 0.96, 0.88), lampClearGain: 2.6, lampFoul: srgb(0.80, 0.92, 0.55), lampFoulGain: 1.25,
+      day: {                                           // seen through the panes and the way out; follows view.prog
+        horizon: { polluted: srgb(0.80, 0.77, 0.52), restored: srgb(0.88, 0.94, 0.98) }, zenith: { polluted: srgb(0.62, 0.61, 0.45), restored: srgb(0.52, 0.74, 0.95) },
+        roofs: { polluted: srgb(0.52, 0.50, 0.36), restored: srgb(0.52, 0.62, 0.68) }, gain: { polluted: 1.1, restored: 1.9 },
+        wash: { polluted: 0.18, restored: 0.55 },      // light it lays on the floor and walls nearby
+      },
+      pots: [srgb(0.88, 0.86, 0.80), srgb(0.20, 0.42, 0.44), srgb(0.76, 0.42, 0.28), srgb(0.28, 0.33, 0.46)], soil: srgb(0.20, 0.145, 0.10),
+      leaf: [srgb(0.15, 0.42, 0.17), srgb(0.36, 0.60, 0.22)], leafVein: srgb(0.60, 0.76, 0.42), stem: srgb(0.36, 0.42, 0.20),
+      fume: srgb(0.72, 0.78, 0.30), dust: srgb(1.0, 0.96, 0.86),
+      ringOk: srgb(0.30, 1.0, 0.42), ringNo: srgb(1.0, 0.26, 0.18),
+    },
+  },
+  // The Summit, the pyramid's top floor. Built like the office (`like`: starts from that level's look), in pale sandstone and warm grey
+  // stone. Same fumes. A clean room is crisp and warm.
+  6: {
+    like: 5,
+    sky: {                                             // what steel, enamel and tins mirror
+      horizon: { polluted: srgb(0.61, 0.58, 0.38), restored: srgb(0.84, 0.79, 0.70) },
+      zenith:  { polluted: srgb(0.57, 0.55, 0.42), restored: srgb(0.95, 0.91, 0.84) },
+    },
+    sun: { color: { restored: srgb(1.0, 0.94, 0.84) } },
+    ambient: {
+      sky:    { restored: [0.97, 0.93, 0.86] },
+      ground: { restored: [0.95, 0.88, 0.76] },
+    },
+    ground: {                                          // the floor's colour as litter reflects it
+      dirt: [srgb(0.45, 0.43, 0.40), srgb(0.53, 0.50, 0.46)], grass: [srgb(0.45, 0.43, 0.40), srgb(0.53, 0.50, 0.46)],
+    },
+    office: {
+      slab: [srgb(0.475, 0.440, 0.395), srgb(0.555, 0.515, 0.460)],            // stone floor tiles, darkest and lightest
+      grout: srgb(0.34, 0.32, 0.29), sill: srgb(0.60, 0.55, 0.47),             // joints; the slab in a doorway
+      stain: srgb(0.22, 0.19, 0.12),
+      wall: srgb(0.88, 0.81, 0.69), wallBand: srgb(0.80, 0.70, 0.56),          // sandstone, and the darker layers in it
+      grime: srgb(0.40, 0.35, 0.22), skirting: srgb(0.47, 0.40, 0.32), wallTop: srgb(0.36, 0.31, 0.25),
+      timber: srgb(0.44, 0.33, 0.24),                                          // door casings: dark walnut
+      ceiling: srgb(0.89, 0.86, 0.79), ceilingGrid: srgb(0.95, 0.92, 0.86),
+      lampClear: srgb(1.0, 0.94, 0.83),
+      lift: {                                          // the shaft in the middle
+        drum: srgb(0.36, 0.35, 0.34), leaf: srgb(0.29, 0.285, 0.28), frame: srgb(0.52, 0.49, 0.45), ring: srgb(0.44, 0.42, 0.39),       // brushed metals
+        shut: srgb(0.78, 0.26, 0.08), shutGain: 0.55, open: srgb(0.26, 1.0, 0.42), openGain: 1.25,          // the bar above a door: colour, brightness
+        cabin: srgb(1.0, 0.83, 0.62), cabinGain: 1.25, cabinLamp: 1.6,                                      // the cabin's light; at its brightest on the walls; the panel in its ceiling (bloom starts at 1.3)
+        pool: srgb(1.0, 0.72, 0.42), poolGain: 1.6,                                                         // the light it throws on the floor
+      },
+    },
+  },
+  // The pyramid's second floor: the same stone.
+  7: { like: 6 },
 };
 const overlay = (base, over) => { for (const [k, v] of Object.entries(over)) if (v && typeof v === 'object' && !Array.isArray(v)) overlay(base[k] ??= {}, v); else base[k] = v; };
-if (LEVEL_LOOK[LEVEL]) overlay(look, LEVEL_LOOK[LEVEL]);
+function dress(n) { const { like, ...own } = LEVEL_LOOK[n]; if (like) dress(like); overlay(look, own); }
+if (LEVEL_LOOK[LEVEL]) dress(LEVEL);

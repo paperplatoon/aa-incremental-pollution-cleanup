@@ -84,3 +84,27 @@ Tests: `node --test tools/`.
   planted trees stop the player at any height; the pit, burrows (above 40 cm) and bushes (above 150 cm) can be flown over; below 320 cm the
   jets push light litter away from under the feet.
 - Keys: `J` buys it (from level 3, 1000 scrap), `K` bigger tank, `L` hotter jets. Poses: `fly`, `hover`. Flames and dust: `ART.jet` in `fx.js`.
+
+## The office: an indoor level (added after the above)
+
+- Level 5 (`?level=5`, or the link on the start screen) is off the chain of gates (`side: true` in `levels.js`). Its floor plan is data in
+  `levels.js` (`building:`), worked out into walls, zones and pots by `src/building.js`.
+- `view.building` (null outdoors): `height`, `wallThick`, `walls [{x0,y0,x1,y1}]`, `rooms` (0 is the corridor): `{ name, corridor, x0…y1, door,
+  left, clean, air }` (`air` 0 foul … 1 clear, eased), `pots { n, X, Y, G (-1 empty, else growth), S, room, radius }`, `done`, `of`, `events`
+  (rooms that came clean during this visit), `lastRoom`.
+- Rules (sim.js, `INDOOR`): walls stop player, broom head, litter and vacuum shots; the collector only pulls inside the corridor; a room
+  with no litter left is clean for good (+20 scrap); pots in a clean room (the corridor's always) take a plant for organic matter (key 7);
+  the meter is 60% litter gone + 40% plants grown; no jetpack, burrows, ground planting or new rounds.
+- Picture: `stage.js` builds `building, collector, litter, broom, fx` indoors. `building.js` draws shell, floor, lamps, pots, fumes, and
+  uploads the haze map (`kit.setAir`, texture unit 6) that the shared fog reads indoors. Colours: `LEVEL_LOOK[5]` in `look.js`.
+- Poses (with `level=5`): `start room doors swept pot push plan`. Test hooks: `__set({ sweptRooms: [1] })`, `__set({ pots: [[2, 1]] })`.
+
+## The pyramid: grid floors (levels 6 and 7)
+
+- `building.js` draws both kinds of plan. For `kind: 'grid'` the geometry comes from `_building_grid.js` and the lift shaft from
+  `_building_core.js`; stone floor and sandstone walls are branches in the same shaders, baked in when the program is built.
+- The lift is open when `view.building.done === view.building.of`; it slides over `ART.shell.core.slide` seconds, at once when `dt` is 0.
+  One door per room that meets the shaft; where a single room surrounds it, `ART.shell.core.lone` lists the doors' directions (degrees).
+- The collector is drawn where `view.collector` says (x, y, yaw) and not at all while `carried`; never place anything by `layout.collector` or
+  `layout.mastPos()` on these levels. `building.js` draws the rings at `view.collector.place`.
+- `LEVEL_LOOK[n].like` starts a level's look from another level's: 6 from 5, 7 from 6.

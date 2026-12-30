@@ -3,6 +3,9 @@
 // somebody.) `?demoTool=blower&demoBlow=1` puts the blower in hand, running, whatever the game says;
 // `?demoTool=vac` the vacuum pack's nozzle, with `&demoSuck=1` or `&demoFire=1` and `&demoLoad=0.5`. Everything is posed from view.player and view.broom each frame; geometry is built once.
 import { srgb } from '../look.js';
+import { player } from '../layout.js';
+import { level } from '../levels.js';
+const eyeLow = () => player.eye / 160;     // (it can change while playing: the height slider) where the eyes are lower than a standing adult's, the elbows and shoulders come down with them
 
 const ART = {
   // ───────────── Head block (cm). Replaces layout.broom.block / bristles, which described the old grey boxes ─────────────
@@ -770,7 +773,7 @@ void main(){ vec2 d = max(abs(vP) - vHalf + 1.5, 0.0); float a = 1.0 - smoothste
   const armPoint = (o, x, y, z) => { x -= backBy; arms[o] = ox + yc * x - ys * y; arms[o + 1] = oy + ys * x + yc * y; arms[o + 2] = z - downBy + oz; };
   // A glove on the pole at point h (player space), the pole running along d, its arm bending through elbow e to shoulder s.
   function hand(k, hx, hy, hz, dx, dy, dz, A, ef, bobZ) {
-    const ex = A.elbow[0] + ef, ey = -A.elbow[1], ez = A.elbow[2] + bobZ, sx = A.shoulder[0], sy = -A.shoulder[1], sz = A.shoulder[2];
+    const ex = A.elbow[0] + ef, ey = -A.elbow[1], ez = A.elbow[2] * eyeLow() + bobZ, sx = A.shoulder[0], sy = -A.shoulder[1], sz = A.shoulder[2] * eyeLow();
     let bx = ex - hx, by = ey - hy, bz = ez - hz; const t = bx * dx + by * dy + bz * dz;
     bx -= dx * t; by -= dy * t; bz -= dz * t; let l = Math.hypot(bx, by, bz) || 1; bx /= l; by /= l; bz /= l;
     const m = A.side, cx = (dy * bz - dz * by) * m, cy = (dz * bx - dx * bz) * m, cz = (dx * by - dy * bx) * m;     // mirrored for the left hand
@@ -873,7 +876,7 @@ void main(){ vec2 d = max(abs(vP) - vHalf + 1.5, 0.0); float a = 1.0 - smoothste
 
     // ── handle: rigid, pointed from its seat on the block towards the grip
     const jx = x0 - fx * H.back + ux * H.seat, jy = y0 - fy * H.back + uy * H.seat, jz = z0 - fz * H.back + uz * H.seat, gr = L.handle.grip;
-    let dx = gr.fwd + O.carry[0] * lift + O.follow[0] * follow - jx, dy = -(gr.right + O.carry[1] * lift + O.follow[1] * follow) - jy, dz = gr.z + O.carry[2] * lift + O.follow[2] * follow + bob * 0.6 - jz;
+    let dx = gr.fwd + O.carry[0] * lift + O.follow[0] * follow - jx, dy = -(gr.right + O.carry[1] * lift + O.follow[1] * follow) - jy, dz = gr.z * eyeLow() + O.carry[2] * lift + O.follow[2] * follow + bob * 0.6 - jz;
     const reachUp = Math.hypot(dx, dy, dz); dx /= reachUp; dy /= reachUp; dz /= reachUp;
     let qx = -dy, qy = dx; const ql = Math.hypot(qx, qy) || 1; qx /= ql; qy /= ql;                   // horizontal, across the pole
     put(16, -qy * dz, qx * dz, qy * dx - qx * dy, qx, qy, 0, dx, dy, dz, jx, jy, jz);

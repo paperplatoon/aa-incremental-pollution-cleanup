@@ -10,7 +10,7 @@ import { openPage } from './chrome.mjs';
 
 const { values: a } = parseArgs({ options: { base: { type: 'string', default: 'http://localhost:8123' }, out: { type: 'string', default: 'shots/session' }, size: { type: 'string', default: '1000x700' } } });
 const [width, height] = a.size.split('x').map(Number), out = resolve(a.out); mkdirSync(out, { recursive: true });
-const page = await openPage(`${a.base}/`, { width, height }), { evaluate: ev, sleep, send } = page;
+const page = await openPage(`${a.base}/?run`, { width, height }), { evaluate: ev, sleep, send } = page;
 const shot = async name => { writeFileSync(join(out, `${name}.png`), await page.screenshot()); };
 const until = async (test, what, ms = 40000) => { for (const t0 = Date.now(); ;) { let ok = false; try { ok = await ev(test); } catch { /* between two pages */ } if (ok) return; if (Date.now() - t0 > ms) throw new Error('waited in vain for ' + what); await sleep(50); } };
 const VK = { Space: 32, Minus: 189, Equal: 187, BracketLeft: 219, BracketRight: 221, Backslash: 220, Quote: 222, Semicolon: 186, Comma: 188, Period: 190, Slash: 191 }, key = (type, code) => send('Input.dispatchKeyEvent', { type, code, key: code.replace(/^(Key|Digit)/, '').toLowerCase(), windowsVirtualKeyCode: VK[code] || code.slice(-1).charCodeAt(0) });

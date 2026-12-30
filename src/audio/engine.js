@@ -28,6 +28,7 @@ export const SOUND = {
   voices: {                                // most voices at once; the oldest is faded out to make room
     'sweep-down': 2, 'sweep-lift': 2, flick: 2, banked: 8, bought: 2, planted: 2, refused: 1, cleared: 1, won: 1, 'mess-arrived': 1,
     'tool-swap': 1, 'gate-prompt': 1, leaving: 1, arrived: 1, ghost: 2, milestone: 1, wiping: 1, dug: 1, 'helper-banked': 2,
+    'room-clean': 1, potted: 2, tick: 5, breath: 2,
     'jet-ignite': 1, landing: 1, 'touch-down': 1, 'jet-dry': 1, 'jet-full': 1,
     paw: 6, sniff: 1, snore: 1, frog: 2, dragonfly: 1, rabbit: 1, rats: 1,
     motif: 8, answer: 5, lonely: 2, bass: 2, pad: 2, flute: 2,
@@ -68,13 +69,27 @@ export const SOUND = {
     3: { birds: 1.15, lark: true, falls: { db: -23, prog: [0.35, 0.9], at: [1.3, 0.35], band: [240, 1300], pan: 0.5 },
       echo: { db: -9, delay: 0.29, again: 0.3, lowpass: 1500 } },          // of knocks, off the quarry's walls; again: what is left each time round
     4: { birds: 1.5, surf: { db: -17, prog: [0.2, 0.9], at: [1.3, 0.5], band: [160, 1100], pan: 0.4, turn: 0.105, depth: 0.42 } },         // the sea, a long way out; turn: waves per second
+    5: { indoor: true },                   // none of the outdoors: see indoor, below. It borrows the music of level 1
+    6: { indoor: true }, 7: { indoor: true },             // the pyramid: the same
+  },
+
+  // Indoors. foul: the air of the room the player stands in, 0 clear … 1 thick with fumes; [a, b] under "foul" = fades in between these
+  indoor: {
+    vent: { db: -31, band: [70, 240], sway: 0.25, glide: 1.2 },            // the ventilation; sway: share of it that comes and goes
+    buzz: { db: -69, pitch: 123.47, harmonics: 24, lowCut: 900, highCut: 4200 },      // the strip lights; the pitch is a B, in the music's scale
+    drone: { db: -39, curve: 1.2, glide: 0.4, voices: [[73.42, -3], [73.95, -3], [103.83, -7], [104.55, -7], [146.83, -9], [147.8, -9]], lowpass: 400, sway: 0.11, swayDepth: 110 },   // [Hz, db]: a D and its octave, and a G sharp that does not belong; each pair beats. sway: Hz, ± Hz of the low-pass
+    tick: { db: -24, most: 4, from: 0.1, curve: 1.5, vary: 7, length: 0.008, band: [1700, 3100], q: 2.2, pan: 0.35 },      // most: per second at foul 1; none below from; vary: db
+    breath: { db: -30, perMinute: 14, foul: [0.1, 0.75], glide: 0.35, first: 0.5, vary: 0.05, q: 1.5, in: { length: 1.3, band: [560, 1050], db: 0 }, out: { at: 1.8, length: 1.7, band: [520, 270], db: 1 } },
+    music: { db: -11, foul: [0.35, 0.85], glide: 0.6 },    // the music in thick fumes; a swept room has it back at 0.3
+    room: { db: 0, length: 0.45, decay: 0.32, lowCut: 220, highCut: 4600 },   // hard walls, for everything close by
+    step: { thump: { db: -5, pitch: [135, 82], decay: 0.06 }, tap: { db: -3, band: [1500, 2300], q: 1, length: 0.02 }, scuff: { db: -13, band: [2400, 3600], length: 0.09, at: 0.03 } },      // on a hard floor; level and pace: steps
   },
 
   // Music: composed by music.js, note by note. Pitches are MIDI numbers (69 = A4, 440 Hz); scales are pitch classes (0 = C).
   // All levels draw on the seven notes of D major, each with another home, so every cue below fits all of them.
   music: {
     db: -1.5,                              // the music's own volume knob
-    duck: { milestone: [-7, 2.2], cleared: [-9, 3.2], won: [-15, 6.2], arrived: [-15, 2.8], leaving: [-14, 3] }, duckIn: 0.07, duckOut: 0.7,   // [db, seconds]
+    duck: { milestone: [-7, 2.2], cleared: [-9, 3.2], won: [-15, 6.2], arrived: [-15, 2.8], leaving: [-14, 3], 'room-clean': [-8, 1.9] }, duckIn: 0.07, duckOut: 0.7,   // [db, seconds]
     ahead: 0.22, first: 1.6, late: 0.3, loose: 0.014,      // s: how early notes are handed over; when the first phrase starts; a note later than this is dropped; how far players drift apart
     layers: { drone: [0.2, 0.7], lonely: [0.14, 0.32], motif: [0.15, 0.36], pad: [0.42, 0.72], answer: [0.5, 0.7], bass: [0.68, 0.92], flute: [0.82, 0.98] },   // over prog: drone and lonely fade out, the rest fade in
     drone: { db: -43, overtones: [0, -90, -13], beat: 0.23, lowpass: 420 },      // the root and its twelfth, nothing between: hollow, and in every mode; beat: Hz between its two voices
@@ -171,6 +186,9 @@ export const SOUND = {
     flower: { db: 0, notes: [587.33, 739.99, 880], underDb: null },         // underDb: the same note an octave lower, against the note
     bush: { db: 0.5, notes: [440, 587.33, 739.99], underDb: -4 },
     tree: { db: 1, notes: [293.66, 440, 587.33], underDb: 1 } },
+  potted: { db: -14.5, patDb: 0, second: { at: 0.13, db: -6 }, rustle: { db: -4, band: [3000, 5400], length: 0.55, at: 0.2 }, note: { db: -4, at: 0.3, pitch: 587.33 } },      // the pat and the string are those of planted
+  roomClean: { db: -20, range: [69, 93], notes: 8, gap: [0.115, 0.075], attack: 0.004, rise: 3, partials: [[1, 0, 0.9], [2, -13, 0.5], [4.1, -24, 0.18]], last: { decay: 1.7, db: 0 },      // gap: first … last; rise: db from the first note to the last; last: the one it lands on
+    pad: 0.9, padDb: -11, whoosh: { db: 0, band: [260, 5200], q: 0.6, length: 1.5, at: 0.5 }, tail: { db: -9, band: [5200, 2600], length: 1.3, from: 0.8 } },
   refused: { db: -10.3, gap: 0.13, secondDb: -2.5, knockDb: -0.9, pitch: [205, 150], decay: 0.1, noiseDb: -3, noiseLength: 0.05, band: 520 },
   mallet: { db: -2.5, attack: 0.004, partials: [[1, 0, 1.1], [2, -14.9, 0.7], [4, -14, 0.25]] },   // the fanfares' voice…
   pad: { attack: 0.35, release: 0.9, lowpass: 1500, detune: 5, db: -7 },              // …and the soft chords beneath it (detune in cents)
@@ -208,7 +226,7 @@ const fade = ([a, b], v) => { const t = clamp01((v - a) / (b - a)); return t * t
 // context: an OfflineAudioContext to render into (tests); random: a seeded generator for repeatable renders.
 // place: the level to sound like; the rest is for the audition page, which has a game of its own.
 export function createAudio({ context = null, random = Math.random, levels, place = LEVEL, music, goal, gate, helped } = {}) {
-  const S = SOUND, director = createDirector({ levels, goal, gate, helped }), M = S.music, L = M.levels[place] || M.levels[1], here = S.places[place] || S.places[1], { world, puddles } = LEVELS[place] || LEVELS[1];
+  const S = SOUND, director = createDirector({ levels, goal, gate, helped }), M = S.music, L = M.levels[place] || M.levels[1], here = S.places[place] || S.places[1], In = here.indoor ? S.indoor : null, { world, puddles } = LEVELS[place] || LEVELS[1];
   const tab = (() => { try { return !context && music === undefined ? globalThis.sessionStorage || null : null; } catch { return null; } })();      // what this tab remembers from level to level
   const recall = key => { try { return tab && tab.getItem('sweep.' + key); } catch { return null; } }, jot = (key, v) => { try { if (tab) tab.setItem('sweep.' + key, v); } catch { /* storage switched off */ } };
   let ctx = null, G = null, built = false, early = [], muted = recall('muted') === '1', musicOn = music === undefined ? recall('music') !== '0' : music, ambience = true, disposed = false, idleAt = 0, visibility = null;
@@ -383,15 +401,25 @@ export function createAudio({ context = null, random = Math.random, levels, plac
     if (here.surf) { const H = here.surf, swell = gain(1 - H.depth), wave = node(ctx.createOscillator()), d = gain(H.depth); G.surf = far(); wave.frequency.value = H.turn; chain(wave, d, swell.gain); wave.start(); G.running.push(wave); chain(looped(G.pink), filter('highpass', H.band[0]), filter('lowpass', H.band[1], 0.5), swell, G.surf.in); }
     if (here.echo) { const E = here.echo, d = node(ctx.createDelay(1)), back = gain(E.again), lp = filter('lowpass', E.lowpass, 0.4); d.delayTime.value = E.delay; G.echo = gain(amp(E.db)); chain(G.echo, d, lp, G.master); chain(lp, back, d); }
 
+    if (In) {
+      const N = In.vent, Z = In.buzz, D = In.drone, Q = In.room, ventG = gain(0), buzzG = gain(0), foulG = gain(0), lp = filter('lowpass', D.lowpass, 0.6), sway = node(ctx.createOscillator()), swayG = gain(D.swayDepth);
+      chain(looped(G.brown), filter('highpass', N.band[0]), filter('lowpass', N.band[1]), ventG, G.amb); G.vent = knob(ventG.gain);
+      const lamp = node(ctx.createOscillator()); lamp.setPeriodicWave(periodic(Array.from({ length: Z.harmonics }, (_, i) => (i % 2 ? 0 : -8)))); lamp.frequency.value = Z.pitch; chain(lamp, filter('highpass', Z.lowCut), filter('lowpass', Z.highCut), buzzG, G.amb); G.buzz = knob(buzzG.gain);
+      for (const [f, db] of D.voices) { const o = node(ctx.createOscillator()); o.type = 'triangle'; o.frequency.value = f; chain(o, gain(amp(db)), lp); o.start(); G.running.push(o); }
+      sway.frequency.value = D.sway; chain(sway, swayG, lp.frequency); chain(lp, foulG, G.amb); G.foul = knob(foulG.gain); lamp.start(); sway.start(); G.running.push(lamp, sway);
+      G.breath = gain(0); G.breath.connect(G.amb); G.breathG = knob(G.breath.gain);
+      yield; const walls = node(ctx.createConvolver()); walls.buffer = room2(Q.length, Q.decay); chain(G.near, gain(amp(Q.db)), filter('highpass', Q.lowCut), filter('lowpass', Q.highCut), walls, G.master);
+    }
+
     // Music: its own bus, volume, duck and room
     yield; const hall = node(ctx.createConvolver()), hallG = gain(amp(L.reverb.db)), out = gain(musicOn ? amp(S.music.db) : 0); hall.buffer = room2(L.reverb.length, L.reverb.decay);
-    G.music = gain(1); G.duck = gain(1); chain(G.music, out, G.duck, G.master); chain(G.music, filter('highpass', 260), hall, hallG, out); G.musicOut = knob(out.gain, musicOn ? amp(S.music.db) : 0);
+    G.music = gain(1); G.duck = gain(1); chain(G.music, out, G.duck); if (In) { const d = gain(1); chain(G.duck, d, G.master); G.foulDuck = knob(d.gain, 1); } else G.duck.connect(G.master); chain(G.music, filter('highpass', 260), hall, hallG, out); G.musicOut = knob(out.gain, musicOn ? amp(S.music.db) : 0);
     const D = S.music.drone, hollowG = gain(0), wave = periodic(D.overtones), root = hz(L.chords[0].bass); chain(hollowG, filter('lowpass', D.lowpass), G.music); G.hollow = knob(hollowG.gain);
     for (const f of [root, root + D.beat]) { const o = node(ctx.createOscillator()); o.setPeriodicWave(wave); o.frequency.value = f; o.connect(hollowG); o.start(); G.running.push(o); }
     G.song = { composer: createComposer(L, S.music.layers, random), beat: 60 / L.bpm, start: ctx.currentTime + S.music.first, notes: null, i: 0 };
     G.ladders = new Map(L.chords.map(c => [c, ladder(S.banked.range, c.pops)])); G.lastGhost = -9;
 
-    G.t = { gust: 0, gustV: 0.6, flutter: 0, flutterV: 0.7, distant: ctx.currentTime + pick(S.distant.first), bee: 0, knock: 0, birds: {}, wobble: 0, wobbleV: 0, jet: 0, jetV: 0, paw: 0, sniff: 0, snore: 0, frog: 0, dragonfly: 0, rabbit: 0, rats: 0 };
+    G.t = { gust: 0, gustV: 0.6, flutter: 0, flutterV: 0.7, distant: ctx.currentTime + pick(S.distant.first), bee: 0, knock: 0, birds: {}, wobble: 0, wobbleV: 0, jet: 0, jetV: 0, paw: 0, sniff: 0, snore: 0, frog: 0, dragonfly: 0, rabbit: 0, rats: 0, breath: 0 };
     G.step = 0.6; G.foot = 1; G.combo = -1; G.lastBank = -9; G.lastBankAt = 0; G.bankRate = 0;
   }
 
@@ -664,6 +692,21 @@ export function createAudio({ context = null, random = Math.random, levels, plac
       K.notes.forEach((f, i) => { const at = t + P.noteAt + i * P.noteGap, low = K.underDb === null ? 0 : amp(K.underDb), a = amp(P.noteDb) / (1 + low * 0.6); sample(v, at, harpString(f), { peak: a }); if (low) sample(v, at, harpString(f / 2), { peak: a * low }); });
       const R = P.rustle; for (let i = 0; i < 4; i++) noise(v, t + R.at + i * R.length * 0.2 * rand(0.8, 1.2), R.length * 0.35, { buf: G.pink, band: R.band, q: 0.6, peak: amp(R.db) * rand(0.5, 1), at: 0.4 });
     },
+    potted(t) {
+      const Q = S.potted, P = S.planted.pat, R = Q.rustle, v = voice('potted', t, 0.1, { db: Q.db });
+      for (const [at, a] of [[0, amp(Q.patDb)], [Q.second.at, amp(Q.patDb + Q.second.db)]]) { tone(v, t + at, P.pitch, { peak: a, attack: 0.004, decay: P.decay }); noise(v, t + at, P.length, { band: P.band, type: 'lowpass', peak: a, at: 0.1 }); }
+      for (let i = 0; i < 3; i++) noise(v, t + R.at + i * R.length * 0.25 * rand(0.8, 1.2), R.length * 0.4, { buf: G.pink, band: R.band, q: 0.6, peak: amp(R.db) * rand(0.5, 1), at: 0.4 });
+      sample(v, t + Q.note.at, harpString(Q.note.pitch), { peak: amp(Q.note.db) });
+    },
+    'room-clean'(t) {                                        // the fumes go: a run up the chord, and the air rushing out
+      duck('room-clean'); const Q = S.roomClean, W = Q.whoosh, A = Q.tail, v = voice('room-clean', t, 0.1, { db: Q.db }), rungs = ladder(Q.range, chordNow(t).pops), n = Math.min(Q.notes, rungs.length); let at = t + 0.02;
+      for (let i = 0; i < n; i++) {
+        const top = i === n - 1, peak = amp(Q.rise * (i / (n - 1) - 1) + (top ? Q.last.db : 0)); partials(v, at, hz(rungs[i]), top ? Q.partials.map(([r, a, d]) => [r, a, d * Q.last.decay]) : Q.partials, { peak, attack: Q.attack });
+        if (top) partials(v, at, hz(rungs[i - 2]), Q.partials, { peak: peak * 0.6, attack: Q.attack }); at += mix(...Q.gap, i / (n - 1));
+      }
+      pad(v, t, Q.pad, [rungs[0], rungs[2], rungs[4]].map(m => hz(m - 12)), amp(Q.padDb));
+      noise(v, t, W.length, { buf: G.pink, band: W.band, q: W.q, peak: amp(W.db), at: W.at }); noise(v, t + A.from, A.length, { buf: G.pink, band: A.band, q: 0.6, peak: amp(A.db), at: 0.35 });
+    },
     refused(t) {
       const R = S.refused, v = voice('refused', t, 0.1, { db: R.db });
       for (const [at, a] of [[0, 1], [R.gap, amp(R.secondDb)]]) { tone(v, t + at, R.pitch, { peak: amp(R.knockDb) * a, attack: 0.004, decay: R.decay }); noise(v, t + at, R.noiseLength, { band: R.band, type: 'lowpass', peak: a * amp(R.noiseDb), at: 0.1 }); }
@@ -671,7 +714,7 @@ export function createAudio({ context = null, random = Math.random, levels, plac
     cleared(t) { fanfare('cleared', t); },
     won(t) {
       fanfare('won', t); shimmer(t + 0.05, 4, ladder(S.milestone.range, M.levels[1].scale)); const B = S.won.birds, kinds = ['chirper', 'warbler', 'triller', 'chirper', 'cuckoo'];
-      for (let i = 0; i < B.calls; i++) bird(kinds[i % kinds.length], t + B.from + B.over * i / B.calls + rand(0, 0.3), 1, 'chorus');
+      if (!In) for (let i = 0; i < B.calls; i++) bird(kinds[i % kinds.length], t + B.from + B.over * i / B.calls + rand(0, 0.3), 1, 'chorus');
     },
     'mess-arrived'(t) {
       const M = S.messArrived, v = voice('mess-arrived', t, M.length, { db: M.db });
@@ -686,18 +729,36 @@ export function createAudio({ context = null, random = Math.random, levels, plac
   }
   function footstep(t, green, strength = 1) {
     const F = S.steps; G.foot = -G.foot;
+    if (In) {
+      const H = In.step, v = voice('step', t, 0.1, { db: F.db + 20 * Math.log10(strength) - random() * 2, pan: G.foot * F.pan }), k = 1 + rand(-1, 1) * F.vary;
+      tone(v, t, H.thump.pitch.map(f => f * k), { peak: amp(H.thump.db), attack: 0.004, decay: H.thump.decay }); noise(v, t, H.tap.length, { band: H.tap.band.map(f => f * k), q: H.tap.q, peak: amp(H.tap.db), at: 0.12 });
+      noise(v, t + H.scuff.at, H.scuff.length * k, { buf: G.pink, band: H.scuff.band, q: 0.7, peak: amp(H.scuff.db), at: 0.35 }); return;
+    }
     const v = voice('step', t, 0.1, { db: F.db + 20 * Math.log10(strength) - random() * 2, pan: G.foot * F.pan }), k = 1 + rand(-1, 1) * F.vary;
     tone(v, t, [F.thump.pitch[0] * k, F.thump.pitch[1] * k], { peak: amp(F.thumpOnGrassDb * green), attack: 0.006, decay: F.thump.decay });
     if (green < 0.95) noise(v, t + F.squelch.delay, F.squelch.length * k, { band: [F.squelch.band[0] * k, F.squelch.band[1] * k], q: F.squelch.q, peak: amp(F.squelch.db) * (1 - green), at: 0.45 });
     if (green > 0.05) noise(v, t, F.brush.length * k, { buf: G.pink, band: F.brush.band, q: F.brush.q, peak: amp(F.brush.db) * green, at: 0.35 });
   }
 
+  // ───────────── Indoors: the building, and what is in its air ─────────────
+  function indoors(f, dt, now) {
+    const { vent, buzz, drone, tick, breath, music: M2 } = In, T = G.t, foul = clamp01(f.foul || 0), w = foul < 0.01 ? 0 : foul;
+    G.vent(amp(vent.db + S.noiseTrim) * (1 - vent.sway * T.gustV), vent.glide); G.buzz(amp(buzz.db), 0.5);
+    G.foul(amp(drone.db) * Math.pow(w, drone.curve), drone.glide); G.breathG(fade(breath.foul, foul), breath.glide); G.foulDuck(amp(M2.db * fade(M2.foul, foul)), M2.glide);
+    if (!ambience) return;
+    const rate = tick.most * Math.pow(clamp01((foul - tick.from) / (1 - tick.from)), tick.curve);
+    if (rate && random() < rate * dt) { const at = now + 0.004 + random() * dt, v = voice('tick', at, 0.1, { db: tick.db - random() * tick.vary, pan: rand(-1, 1) * tick.pan, to: G.amb }); noise(v, at, tick.length, { band: pick(tick.band), q: tick.q, at: 0.12 }); }
+    if (!T.breath) T.breath = now + breath.first;
+    if (now >= T.breath && foul > breath.foul[0]) {
+      const k = rand(1 - breath.vary, 1 + breath.vary), v = voice('breath', now, 0.1, { db: breath.db, to: G.breath }), t = now + 0.01; T.breath = now + 60 / breath.perMinute * k;
+      noise(v, t, breath.in.length * k, { buf: G.pink, band: breath.in.band, q: breath.q, peak: amp(breath.in.db), at: 0.55 }); noise(v, t + breath.out.at * k, breath.out.length * k, { buf: G.pink, band: breath.out.band, q: breath.q, peak: amp(breath.out.db), at: 0.3 });
+    }
+  }
+
   // ───────────── Everything that follows the game continuously ─────────────
-  function drive(f, dt) {
-    const now = ctx.currentTime, T = G.t, p = f.prog;
-    if (now >= T.gust) { T.gust = now + pick(S.gust.every); T.gustV = rand(amp(S.gust.lullDb), 1); }
-    if (now >= T.flutter) { T.flutter = now + pick(S.breeze.flutterEvery); T.flutterV = rand(amp(S.breeze.flutterDb), 1); }
-    const gust = T.gustV, windy = 1 - fade(S.wind.prog, p), droning = 1 - fade(S.drone.prog, p);
+  function outdoors(f, now, gust) {
+    const T = G.t, p = f.prog;
+    const windy = 1 - fade(S.wind.prog, p), droning = 1 - fade(S.drone.prog, p);
     G.wind(amp(S.wind.db) * gust * windy, S.gust.glide); G.windPitch(mix(...S.wind.band, gust), S.gust.glide); G.whistlePitch(mix(...S.wind.whistle, gust), S.gust.glide);
     G.drone(amp(S.drone.db) * droning, 0.5);
     G.breeze(amp(S.breeze.db) * fade(S.breeze.prog, p) * mix(amp(S.breeze.lullDb), 1, gust) * T.flutterV, S.breeze.flutterGlide);
@@ -718,7 +779,12 @@ export function createAudio({ context = null, random = Math.random, levels, plac
         else if (now >= T.birds[kind]) { T.birds[kind] = now + mix(B.every[0], B.every[1], full) * rand(0.6, 1.5) * here.birds; bird(kind, now + 0.01, mix(amp(S.birds.arriveDb), 1, full)); }
       }
     }
-
+  }
+  function drive(f, dt) {
+    const now = ctx.currentTime, T = G.t, p = f.prog;
+    if (now >= T.gust) { T.gust = now + pick(S.gust.every); T.gustV = rand(amp(S.gust.lullDb), 1); }
+    if (now >= T.flutter) { T.flutter = now + pick(S.breeze.flutterEvery); T.flutterV = rand(amp(S.breeze.flutterDb), 1); }
+    const gust = T.gustV; if (In) indoors(f, dt, now); else outdoors(f, now, gust);
     if (G.crickets) G.crickets(amp(here.crickets.db) * fade(here.crickets.prog, p) * mix(0.75, 1, 1 - gust), 1);
     for (const k of ['mill', 'falls', 'surf']) if (G[k]) { const H = here[k], w = bearing(f, H.at[0] * world.W, H.at[1] * world.H); G[k].db(amp(H.db) * fade(H.prog, p), 0.8); G[k].pan(w.pan * H.pan, 0.08); }
     conduct(now, p);

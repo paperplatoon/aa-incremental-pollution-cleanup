@@ -42,7 +42,7 @@ test('upgrade costs and stats', () => {
 });
 
 test('__set keeps its fields', () => {
-  assert.deepEqual(Object.keys(sim.set({})), ['x', 'y', 'live', 'binned', 'prog', 'green', 'inReach', 'coins', 'round', 'cleared', 'load', 'broomDown', 'thrust', 'walk', 'broomHalf', 'lvl', 'organic', 'plants', 'restoration', 'rate', 'msg']);
+  assert.deepEqual(Object.keys(sim.set({})), ['x', 'y', 'live', 'binned', 'prog', 'green', 'inReach', 'coins', 'round', 'cleared', 'load', 'broomDown', 'thrust', 'walk', 'broomHalf', 'lvl', 'organic', 'plants', 'restoration', 'rate', 'msg', 'placed']);
 });
 
 test('layout', () => {

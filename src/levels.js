@@ -1,6 +1,6 @@
 // The levels, as plain data, and which one this page is playing. Resolved once, at load: changing level is a page load.
 // Imports nothing but the save, so layout.js, look.js and sim.js can all read it. Colours per level are in look.js (LEVEL_LOOK).
-import { openStore, readSave } from './save.js';
+import { openStore, readSave, TOWER_SLOT } from './save.js';
 
 export const LEVELS = {
   1: {
@@ -126,30 +126,102 @@ export const LEVELS = {
       ],
     },
   },
-  // The pyramid: a game of its own (?tower), with its own save. Floor n has n × n rooms round a lift shaft in the very middle; the
-  // lift goes down once a floor is clean. Only the broom can be upgraded. `tower`: the floor, counted from the top.
+  // The pyramid: a game of its own (?tower), with its own save. Each floor is a few rooms round a lift shaft, larger and less
+  // alike the further down; the lift goes down once a floor is clean. Only the broom can be upgraded. `tower`: the floor, counted from the top.
   6: {
     name: 'The Summit', tower: 1,
     world: { W: 650, H: 650 },
-    goal: 200,                             // the pieces there are: the meter counts them
-    density: 1, mix: [0.30, 0.20, 0.15, 0.10, 0.25], clumps: 0,
-    start: { x: 110, y: 325 }, collector: { x: 441, y: 325 },      // the collector's hole right beside the lift
+    goal: 450,                             // the pieces there are: the meter counts them. Enough to cover the floor
+    density: 1, mix: [0.25, 0.25, 0.25, 0.25, 0], clumps: 0, noCollector: true, size: 2.6,      // paper, cans, rotten oranges, apples; no collector: the chutes take it all
+    start: { x: 590, y: 550, yaw: Math.PI }, collector: { x: 441, y: 325 },      // in the supply closet, back to the oxygen unit, facing its door
     gate: { x: 325, y: 325, half: 0, near: 150, to: 7, needsWon: true },
     trees: 0, sign: [], puddles: [],
-    building: { height: 300, wall: 25, door: 130, grid: 1, room: 650, core: 70, scrap: [100], organic: [100], names: ['The summit room'],      // pieces of each kind per room; in the pyramid every piece is worth 1
-      pollution: [100], charger: { x: 650, y: 540, nx: -1, ny: 0 }, bench: { x: 0, y: 488, nx: 1, ny: 0 } },      // pollution per room; the oxygen unit, on a wall, facing into the room
+    building: { height: 300, wall: 25, door: 130, grid: 1, room: 650, core: 70, scrap: [210], organic: [210], rare: [30], names: ['The summit room'],      // pieces of each kind per room; in the pyramid every piece is worth 1
+      // pollution per room. The supply closet in the north-east corner, its door in its west wall: the oxygen unit faces the door,
+      // the broom's bench is on the left and the plant shelf on the right. Each is on a wall, facing (nx, ny) into the closet.
+      open: [2], pollution: [100], closet: { x0: 430, y0: 450, x1: 650, y1: 650, door: { side: 'w', at: 550, width: 110 } },
+      charger: { x: 650, y: 550, nx: -1, ny: 0 }, bench: { x: 540, y: 650, nx: 0, ny: -1 }, shelfAt: { 0: { x: 498, y: 450, nx: 0, ny: 1 } },
+      // Lockers and notice boards, on a wall's face like the rest: which entry of lore.js is in it, and the code of its lock (none: it has no
+      // lock); which locker (counted from 0) the note under a board's soot tells of. The player's own locker is in the closet, beside the shelf.
+      lockers: [{ x: 617, y: 450, nx: 0, ny: 1, lore: 'order' },
+        { x: 520, y: 425, nx: 0, ny: -1, lore: 'gymbag', code: '386' }],
+      boards: [{ x: 650, y: 52, nx: -1, ny: 0, locker: 1 }] },
   },
   7: {
     name: 'Second Floor', tower: 2,
     world: { W: 1225, H: 1225 },
-    goal: 1000,
-    density: 1, mix: [0.30, 0.20, 0.15, 0.10, 0.25], clumps: 0,
+    goal: 1835,
+    density: 1, mix: [0.25, 0.25, 0.25, 0.25, 0], clumps: 0, noCollector: true, size: 2.6,      // paper, cans, rotten oranges, apples; no collector: the chutes take it all
     start: { x: 545, y: 455, yaw: -2.356 }, collector: { x: 440, y: 540 },      // out of the lift, looking into the south-west room
-    gate: { x: 612.5, y: 612.5, half: 0, near: 150, to: 0, sealed: true, needsWon: true, back: 6 },      // the floor below is not built yet
+    gate: { x: 612.5, y: 612.5, half: 0, near: 150, to: 8, needsWon: true, back: 6 },
     trees: 0, sign: [], puddles: [],
     // Rooms row by row, from y = 0 (south) up, west to east.
-    building: { height: 300, wall: 25, door: 130, grid: 2, room: 600, core: 70, scrap: [120, 140, 160, 180], organic: [100, 100, 100, 100], names: ['South-west room', 'South-east room', 'North-west room', 'North-east room'],
-      pollution: [150, 150, 150, 150], charger: { x: 450, y: 0, nx: 0, ny: 1 }, bench: { x: 0, y: 450, nx: 1, ny: 0 } },
+    building: { height: 300, wall: 25, door: 130, grid: 2, room: 600, core: 70, scrap: [190, 230, 240, 250], organic: [185, 220, 220, 220], rare: [20, 20, 20, 20], names: ['South-west room', 'South-east room', 'North-west room', 'North-east room'],
+      pollution: [150, 150, 150, 150], closet: { x0: 0, y0: 0, x1: 220, y1: 200, door: { side: 'e', at: 100, width: 110 } },      // the closet in the south-west corner
+      charger: { x: 0, y: 100, nx: 1, ny: 0 }, bench: { x: 110, y: 0, nx: 0, ny: 1 }, shelfAt: { 0: { x: 110, y: 200, nx: 0, ny: -1 } },
+      lockers: [{ x: 625, y: 110, nx: 1, ny: 0, lore: 'skyline', code: '742' },
+        { x: 110, y: 625, nx: 0, ny: 1, lore: 'ducts', code: '915' }],
+      boards: [{ x: 600, y: 1110, nx: -1, ny: 0, locker: 0 },
+        { x: 1110, y: 625, nx: 0, ny: 1, locker: 1 }] },
+  },
+  // From here down the rooms differ. cols, rows: their inside sizes, cm, west to east and south to north; coreAt: the crossing of walls the
+  // lift stands on (building.js), whose place `gate` repeats. About 12.6 pieces for every m² of free floor, one in 25 of them uranium.
+  8: {
+    name: 'Third Floor', tower: 3,
+    world: { W: 1525, H: 1325 },
+    goal: 2377,
+    density: 1, mix: [0.25, 0.25, 0.25, 0.25, 0], clumps: 0, noCollector: true, size: 2.6,
+    start: { x: 980, y: 605, yaw: -0.785 }, collector: { x: 1085, y: 690 },      // out of the lift, looking into the south-east room
+    gate: { x: 912.5, y: 762.5, half: 0, near: 150, to: 9, needsWon: true, back: 7 },
+    trees: 0, sign: [], puddles: [],
+    building: { height: 300, wall: 25, door: 130, core: 70, coreAt: [1, 1], cols: [900, 600], rows: [750, 550],
+      scrap: [407, 238, 298, 198], organic: [407, 237, 298, 198], rare: [34, 20, 25, 17], names: ['South-west hall', 'South-east room', 'North-west room', 'North-east room'],
+      pollution: [280, 190, 205, 140], closet: { x0: 1305, y0: 0, x1: 1525, y1: 200, door: { side: 'w', at: 100, width: 110 } },      // the closet in the south-east corner
+      charger: { x: 1525, y: 100, nx: -1, ny: 0 }, bench: { x: 1415, y: 0, nx: 0, ny: 1 }, shelfAt: { 1: { x: 1415, y: 200, nx: 0, ny: -1 } },
+      lockers: [{ x: 900, y: 180, nx: -1, ny: 0, lore: 'canopy', code: '404' },
+        { x: 900, y: 1220, nx: -1, ny: 0, lore: 'declined', code: '629' },
+        { x: 1410, y: 775, nx: 0, ny: 1, lore: 'postcard', code: '173' }],
+      boards: [{ x: 200, y: 775, nx: 0, ny: 1, locker: 0 },
+        { x: 925, y: 180, nx: 1, ny: 0, locker: 1 },
+        { x: 200, y: 750, nx: 0, ny: -1, locker: 2 }] },
+  },
+  9: {
+    name: 'Fourth Floor', tower: 4,
+    world: { W: 2150, H: 1125 },
+    goal: 2830,
+    density: 1, mix: [0.25, 0.25, 0.25, 0.25, 0], clumps: 0, noCollector: true, size: 2.6,
+    start: { x: 545, y: 505, yaw: -2.356 }, collector: { x: 440, y: 590 },      // out of the lift, looking into the south-west room
+    gate: { x: 612.5, y: 662.5, half: 0, near: 150, to: 10, needsWon: true, back: 8 },
+    trees: 0, sign: [], puddles: [],
+    building: { height: 300, wall: 25, door: 130, core: 70, coreAt: [1, 1], cols: [600, 1000, 500], rows: [650, 450],
+      scrap: [201, 392, 197, 162, 271, 137], organic: [201, 391, 197, 162, 270, 136], rare: [17, 33, 16, 13, 23, 11], names: ['South-west room', 'The great hall', 'South-east room', 'North-west room', 'The long room', 'North-east room'],
+      pollution: [165, 270, 135, 115, 190, 95], closet: { x0: 0, y0: 0, x1: 220, y1: 200, door: { side: 'e', at: 100, width: 110 } },      // the closet in the south-west corner
+      charger: { x: 0, y: 100, nx: 1, ny: 0 }, bench: { x: 110, y: 0, nx: 0, ny: 1 }, shelfAt: { 0: { x: 110, y: 200, nx: 0, ny: -1 } },
+      lockers: [{ x: 1625, y: 140, nx: -1, ny: 0, lore: 'pellets', code: '235' },
+        { x: 1650, y: 520, nx: 1, ny: 0, lore: 'ivy', code: '518' },
+        { x: 1650, y: 1040, nx: 1, ny: 0, lore: 'settling', code: '310' }],
+      boards: [{ x: 1400, y: 675, nx: 0, ny: 1, locker: 0 },
+        { x: 120, y: 675, nx: 0, ny: 1, locker: 1 },
+        { x: 1400, y: 650, nx: 0, ny: -1, locker: 2 }] },
+  },
+  10: {
+    name: 'Fifth Floor', tower: 5,
+    world: { W: 1825, H: 1425 },
+    goal: 2996,
+    density: 1, mix: [0.25, 0.25, 0.25, 0.25, 0], clumps: 0, noCollector: true, size: 2.6,
+    start: { x: 1180, y: 670, yaw: 0.785 }, collector: { x: 1285, y: 585 },      // out of the lift, looking into the north-east room
+    gate: { x: 1112.5, y: 512.5, half: 0, near: 150, to: 0, sealed: true, needsWon: true, back: 9 },      // the floor below is not built yet
+    trees: 0, sign: [], puddles: [],
+    building: { height: 300, wall: 25, door: 130, core: 70, coreAt: [1, 1], cols: [1100, 700], rows: [500, 900],      // 12.2 pieces per m²: 3,000 in all
+      scrap: [321, 204, 579, 336], organic: [320, 203, 578, 335], rare: [27, 17, 48, 28], names: ['The long room', 'South-east room', 'The great hall', 'North-east room'],
+      pollution: [230, 145, 415, 265], closet: { x0: 1605, y0: 1225, x1: 1825, y1: 1425, door: { side: 'w', at: 1325, width: 110 } },      // the closet in the north-east corner
+      charger: { x: 1825, y: 1325, nx: -1, ny: 0 }, bench: { x: 1715, y: 1425, nx: 0, ny: -1 }, shelfAt: { 3: { x: 1715, y: 1225, nx: 0, ny: 1 } },
+      lockers: [{ x: 250, y: 525, nx: 0, ny: 1, lore: 'draft', code: '867' },
+        { x: 1125, y: 90, nx: 1, ny: 0, lore: 'zero', code: '261' },
+        { x: 1125, y: 1200, nx: 1, ny: 0, lore: 'broom', code: '954' }],
+      boards: [{ x: 1670, y: 500, nx: 0, ny: -1, locker: 0 },
+        { x: 1100, y: 1200, nx: -1, ny: 0, locker: 1 },
+        { x: 250, y: 500, nx: 0, ny: -1, locker: 2 }] },
   },
 };
 export const TOWER_TOP = 6;
@@ -163,7 +235,14 @@ export function resolveLevel(search, saved, tower = false) {
 const search = globalThis.location ? globalThis.location.search : '';
 const query = new URLSearchParams(search), asked = query.get('level');
 export const TOWER = query.has('tower') || !!(asked && Object.hasOwn(LEVELS, asked) && LEVELS[asked].tower);     // the pyramid, not the clearings
-export const store = openStore(search, TOWER ? { suffix: '.tower' } : {});    // null in pose mode, in tests, and where the browser keeps nothing
+export const store = openStore(search, TOWER ? { suffix: TOWER_SLOT } : {});    // null in pose mode, in tests, and where the browser keeps nothing
 export const saved = readSave(store);
 export const LEVEL = resolveLevel(search, saved, TOWER);
 export const level = LEVELS[LEVEL];
+// Trying other amounts and sizes of litter in the pyramid, from the address: &fill=2 doubles every room's pieces, &size=2.6 sets how
+// many times the usual size they are. Use it with &fresh=1: a save remembers the pieces it had.
+if (level.tower) {
+  const fill = +query.get('fill'), size = +query.get('size'), B = level.building;
+  if (fill > 0 && fill <= 8) { B.scrap = B.scrap.map(n => Math.round(n * fill)); B.organic = B.organic.map(n => Math.round(n * fill)); level.goal = [...B.scrap, ...B.organic, ...(B.rare || [])].reduce((a, b) => a + b, 0); }
+  if (size >= 1 && size <= 4) level.size = size;
+}

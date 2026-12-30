@@ -62,20 +62,21 @@ export const POSES = {
   swept() { sim.set({ sweptRooms: [1], pots: [[2, 1], [3, 0.35]], x: 240, y: 400, yaw: rad(-90), pitch: -0.3 }); },                   // inside a swept room, one plant grown, one young
   pot() { sim.set({ sweptRooms: [1], pots: [[3, 1]], organic: 99, x: 110, y: 110, yaw: rad(-135), pitch: -0.75 }); sim.setGhost(0); },   // about to plant: the ring round an empty pot
   push() { sim.herd(30, 240, 300, 30); sim.set({ x: 240, y: 150, yaw: rad(90), pitch: -0.6, acting: true, keys: ['KeyW'] }); sim.advance(0.8); },   // sweeping a heap towards a doorway
-  plan() { return { x: W / 2, y: H / 2 - 560, z: 1500, yaw: rad(90), pitch: rad(-68) }; },    // from above, roof off: the whole floor
-  // The pyramid (levels 6 and 7). Level 6: one room, the lift shaft (the core) in its middle. Level 7: four rooms, zones 0 south-west,
-  // 1 south-east, 2 north-west, 3 north-east; the core where they meet.
+  plan() { return sim.view.air ? overhead() : { x: W / 2, y: H / 2 - 560, z: 1500, yaw: rad(90), pitch: rad(-68) }; },    // from above, roof off: the whole floor; the pyramid's straight down
+  // The pyramid (levels 6 to 10). Level 6: one room, the lift shaft (the core) in its middle. Below it several rooms, zone 0 the
+  // south-west one, numbered eastwards and then row by row; the core where four of them meet. Places are counted from the core.
+  floor() { sim.set(acrossBiggest()); },                                                   // from just outside the lift, across the biggest room to its far corner
   summit() { sim.set({ x: 90, y: 90, yaw: rad(45), pitch: -0.25 }); },                     // level 6 from a corner: the room, the core, the collector
-  lift() { sim.set({ sweptRooms: [0, 1, 2, 3], x: W / 2 - 230, y: H / 2 - 40, yaw: rad(8), pitch: -0.05 }); },      // the floor is clean: the lift is open
-  shut() { sim.set({ x: W / 2 - 230, y: H / 2 - 40, yaw: rad(8), pitch: -0.05 }); },      // the same view with the floor still dirty
+  lift() { sim.set({ sweptRooms: everyRoom(), ...fromCore(-230, -40), yaw: rad(8), pitch: -0.05 }); },      // the floor is clean: the lift is open
+  shut() { sim.set({ ...fromCore(-230, -40), yaw: rad(8), pitch: -0.05 }); },      // the same view with the floor still dirty
   carry() { sim.set({ sweptRooms: [0], x: W / 2 - 60, y: 180, yaw: rad(200), pitch: -0.55, carry: true }); },        // the collector on the player's back: where it would stand
   noroom() { sim.set({ sweptRooms: [0], x: 120, y: 120, yaw: rad(225), pitch: -0.55, carry: true }); },              // …and where it cannot
   moved() { sim.set({ sweptRooms: [0], col: [W / 2 - 150, H - 190, rad(120)], x: W / 2 - 60, y: H - 420, yaw: rad(110), pitch: -0.4 }); },   // set down somewhere else, turned
   wall() { sim.set({ pieces: [[6, 300, 1], [6, 330, 0], [6, 270, 4], [40, 310, 2]], x: 150, y: 300, yaw: rad(180), pitch: -0.7 }); sim.advance(1.5); },   // litter a hand's width off the wall
-  through() { sim.set({ sweptRooms: [0], x: 300, y: 430, yaw: rad(90), pitch: -0.15 }); },                           // level 7: from the clean south-west room through a doorway into a foul one
-  cross() { sim.set({ x: 440, y: 440, yaw: rad(45), pitch: -0.1 }); },                     // level 7: the core where the four rooms meet
-  // The pyramid's air (levels 6 and 7): the oxygen unit on the wall, pots the player put down, and smog that thins as they work.
-  unit() { const c = sim.view.air.charger; sim.set({ x: c.x + c.nx * 260 - c.ny * 90, y: c.y + c.ny * 260 + c.nx * 90, yaw: Math.atan2(-c.ny * 260 - c.nx * 90, -c.nx * 260 + c.ny * 90), pitch: -0.12, tank: 20 }); },      // seen from across the room, idle
+  through() { const d = sim.view.building.doors.find(q => q.along === 'x'); sim.set({ sweptRooms: [0], x: d ? d.x : 300, y: d ? d.y - 182.5 : 430, yaw: rad(90), pitch: -0.15 }); },      // below the first floor: from the clean south-west room through a doorway into a foul one
+  cross() { sim.set({ ...(sim.view.building.rooms.length > 1 ? fromCore(-172.5, -172.5) : { x: 440, y: 440 }), yaw: rad(45), pitch: -0.1 }); },      // below the first floor: the core where four rooms meet
+  // The pyramid's air: the oxygen unit on the wall, pots the player put down, and smog that thins as they work.
+  unit() { const c = sim.view.air.charger; sim.set({ x: c.x + c.nx * 170 - c.ny * 50, y: c.y + c.ny * 170 + c.nx * 50, yaw: Math.atan2(-c.ny * 170 - c.nx * 50, -c.nx * 170 + c.ny * 50), pitch: -0.12, tank: 20 }); },      // seen from across the room, idle
   filling() { const c = sim.view.air.charger; sim.set({ x: c.x + c.nx * 95, y: c.y + c.ny * 95, yaw: Math.atan2(-c.ny, -c.nx), pitch: -0.05, tank: 20 }); },        // standing at it, the tank taking oxygen
   potted() { sim.set({ pot: [150, 150, 1] }); sim.set({ pot: [230, 110, 0.5] }); sim.set({ pot: [120, 240, 0.1] }); sim.set({ poll: sim.view.building.rooms.map((r, z) => (z ? r.pollution0 : r.pollution0 * 0.45)), x: 330, y: 150, yaw: rad(180), pitch: -0.3 }); },   // three pots, the air of their room half clear
   // The pyramid's furniture. Shelf 0 is on the south wall of the first room; pots 0–2 stand on it.
@@ -83,12 +84,39 @@ export const POSES = {
   shelfaim() { const S = sim.view.building.shelves[0]; sim.set({ coins: 50, organic: 50, x: S.x + S.nx * 110, y: S.y + S.ny * 110, yaw: Math.atan2(-S.ny, -S.nx), pitch: -0.14 }); },      // aiming at the empty middle pot, able to pay
   shelfpoor() { POSES.shelfaim(); sim.set({ coins: 0, organic: 0 }); sim.set({ click: 1 }); },                                                           // …and unable: the click was refused this instant
   shelfdone() { const q = atWall(sim.view.building.shelves[0], 150, 20, 96); sim.set({ pots: [[0, 1], [1, 1], [2, 0.5]], sweptRooms: [0], poll: sim.view.building.rooms.map((r, z) => (z ? r.pollution0 : 0)), ...q }); },      // three plants, the room's smog gone
+  // Uranium and the pulse: the glowing pieces among the rest; the ring 0.12 s and 0.3 s after it went off in the middle of the litter.
+  uranium() { return { ...fromCore(-80, -145), z: 150, yaw: rad(75), pitch: rad(-35) }; },      // from above, over the litter south of the lift
+  pulse() { sim.set({ ...fromCore(-135, -135), yaw: rad(45), pitch: -0.45, uranium: 25 }); sim.stationBuy(0, 'pulse'); sim.set({ pulse: 1 }); for (let k = Math.round(0.12 / sim.DT); k > 0; k--) sim.step(1); },
+  pulselate() { sim.set({ ...fromCore(-135, -135), yaw: rad(45), pitch: -0.45, uranium: 25 }); sim.stationBuy(0, 'pulse'); sim.set({ pulse: 1 }); for (let k = Math.round(0.3 / sim.DT); k > 0; k--) sim.step(1); },
+  // The gust (level 6), out of the left hand: 0.6 s and 3 s into it over dense litter; against a locker and the closet's wall; looking
+  // almost straight down, and level; the key up; nearly out of air; the hand close up.
+  gust() { gusting(0.6); },
+  gustlate() { gusting(3); },
+  gustwall() { gusting(0.6, { x: 540, y: 330 }); },
+  gustdown() { gusting(0.6, { pitch: -0.9 }); },
+  gustlevel() { gusting(0.6, { pitch: 0.05 }); },
+  gustoff() { gusting(0.6); sim.set({ gust: false }); sim.advance(0.5); },
+  gustlow() { gusting(0.3, { gustLeft: 0.6 }); },
+  gusthand() { gusting(0.6, { pitch: -0.25 }); const p = sim.view.player; return { x: p.x - 4, y: p.y - 4, z: p.eye - 2, yaw: p.yaw + rad(33), pitch: rad(-39), fov: 48 }; },
+  // The supply closet: its doors from across the room (shut), from just outside (open), and the inside from the doorway and from the far wall.
+  closet() { const D = sim.view.building.closet.door, t = { x: -D.ny, y: D.nx }; sim.set({ x: D.x - D.nx * 300 + t.x * 90, y: D.y - D.ny * 300 + t.y * 90, yaw: Math.atan2(D.ny * 300 - t.y * 90, D.nx * 300 - t.x * 90), pitch: -0.1 }); },
+  closetopen() { const D = sim.view.building.closet.door; sim.set({ x: D.x - D.nx * 150, y: D.y - D.ny * 150, yaw: Math.atan2(D.ny, D.nx), pitch: -0.12 }); },
+  closetin() { const D = sim.view.building.closet.door; sim.set({ x: D.x + D.nx * 30, y: D.y + D.ny * 30, yaw: Math.atan2(D.ny, D.nx), pitch: -0.1, tank: 20 }); },
+  closetout() { const D = sim.view.building.closet.door, c = sim.view.air.charger; sim.set({ x: c.x + c.nx * 50, y: c.y + c.ny * 50, yaw: Math.atan2(-D.ny, -D.nx), pitch: -0.1 }); },
   bench() { const S = sim.view.building.stations[0]; sim.set({ coins: 25, lvl: { width: 2, cap: 1 }, ...atWall(S, 170, 30, 104) }); },                 // the broom's bench, a little from one side
   benchaim() { const S = sim.view.building.stations[0]; sim.set({ coins: 25, lvl: { width: 2 }, x: S.x + S.nx * 100, y: S.y + S.ny * 100, yaw: Math.atan2(-S.ny, -S.nx), pitch: 0.139 }); },      // aiming at its middle button
   console() { const S = sim.view.building.stations[1]; sim.set({ coins: 45, lvl: { tank: 1 }, tank: 30, ...atWall({ ...S, x: S.x - S.ny * -30, y: S.y + S.nx * -30 }, 190, -15, 100) }); },      // the oxygen unit and the console beside it
-  board() { sim.set({ pieces: Array.from({ length: 74 }, (_, i) => [60 + (i % 20) * 27, 40 + Math.floor(i / 20) * 28, i % 5]), x: W / 2 - 250, y: H / 2 - 30, yaw: rad(7), pitch: 0.42 }); },      // the board over a lift door: 126 of 180 swept (level 6)
-  boardopen() { sim.set({ sweptRooms: [0, 1, 2, 3], x: W / 2 - 250, y: H / 2 - 30, yaw: rad(7), pitch: 0.42 }); },                                       // …and with the lift open
+  board() { sim.set({ pieces: Array.from({ length: 74 }, (_, i) => [60 + (i % 20) * 27, 40 + Math.floor(i / 20) * 28, i % 5]), ...fromCore(-250, -30), yaw: rad(7), pitch: 0.42 }); },      // the board over a lift door: 126 of 180 swept (level 6)
+  boardopen() { sim.set({ sweptRooms: everyRoom(), ...fromCore(-250, -30), yaw: rad(7), pitch: 0.42 }); },                                       // …and with the lift open
   doorsign() { const d = sim.view.building.signs[0]; if (d) sim.set({ sweptRooms: [], ...atWall(d, 240, 15, 200) }); },                                  // level 7: the sign over a doorway
+  // Lockers and notice boards (every floor of the pyramid): the first locker with a lock, shut and open; its board under soot, half
+  // uncovered, and with the note clear; and the player's own locker in the closet (level 6).
+  locker() { sim.set(before(sim.view.building.lockers.find(L => L.lock), 150)); },
+  lockeropen() { const k = sim.view.building.lockers.findIndex(L => L.lock); sim.set({ lockers: [k] }); POSES.locker(); },
+  note() { sim.set(before(sim.view.building.boards[0], 140)); },
+  noteivy() { ivied(0.5); },
+  noteclear() { ivied(1); },
+  mylocker() { const L = sim.view.building.lockers, k = L.findIndex(q => !q.lock); if (k < 0) throw new Error('the player’s own locker is on level 6'); sim.set({ lockers: [k], x: L[k].x - 5, y: L[k].y + 152, yaw: -86 * Math.PI / 180, pitch: -0.07 }); },      // from the door's side: the oxygen unit stands out from the wall on the other
   cleared() { sim.set({ pot: [150, 150, 1] }); sim.set({ pot: [230, 110, 0.5] }); sim.set({ sweptRooms: [0], poll: sim.view.building.rooms.map((r, z) => (z ? r.pollution0 : 0)), x: 330, y: 150, yaw: rad(180), pitch: -0.3 }); },        // their room breathable
   chute() { atChute([]); },                                                              // the west wall's chute from across the room: shut,
   chuteopen() { atChute(Array.from({ length: sim.view.building.slits.n }, (_, k) => k)); },      // and open, as all of them are
@@ -100,6 +128,26 @@ export const POSES = {
     vacuum([0, 2, 4, 1, 3, 0, 2, 4, 1, 2, 4, 0]); sim.set({ x: collector.x - 400, y: collector.y }); sim.set({ firing: true }); sim.advance(0.78);
   },
 };
+
+// The gust built and its key held for so long, looking up the first room's west side.
+function gusting(seconds, o = {}) { sim.set({ lvl: { gust: 1 }, x: 90, y: 230, yaw: rad(90), pitch: -0.35, ...o }); sim.set({ gust: true }); sim.advance(seconds); }
+
+// The pyramid: a place so far from the middle of the lift shaft; every room's number.
+function fromCore(dx, dy) { const c = sim.view.building.core; return { x: c.x + dx, y: c.y + dy }; }
+const everyRoom = () => sim.view.building.rooms.map((_, z) => z);
+// Just outside the lift, in the biggest room (one without the closet, where two are alike), looking at its corner furthest from the lift.
+function acrossBiggest() {
+  const { rooms, core: c, closet: K } = sim.view.building, inside = (v, a, b) => Math.min(b - 45, Math.max(a + 45, v));
+  const free = r => (r.x1 - r.x0) * (r.y1 - r.y0) - (K && K.x0 >= r.x0 && K.x1 <= r.x1 && K.y0 >= r.y0 && K.y1 <= r.y1 ? (K.x1 - K.x0) * (K.y1 - K.y0) : 0);
+  const Q = rooms.reduce((a, b) => (free(b) > free(a) ? b : a)), tx = c.x - Q.x0 >= Q.x1 - c.x ? Q.x0 : Q.x1, ty = c.y - Q.y0 >= Q.y1 - c.y ? Q.y0 : Q.y1, d = Math.hypot(tx - c.x, ty - c.y), out = c.r + 90;
+  const x = inside(c.x + (tx - c.x) / d * out, Q.x0, Q.x1), y = inside(c.y + (ty - c.y) / d * out, Q.y0, Q.y1);
+  return { x, y, yaw: Math.atan2(ty - y, tx - x), pitch: -0.2 };
+}
+// `away` cm from the front of a locker or a notice board, straight before it, looking at the upper part of it.
+function before(o, away) { const d = away + (o.depth || 0), z = o.z || o.h * 0.6; return { x: o.x + o.nx * d, y: o.y + o.ny * d, yaw: Math.atan2(-o.ny, -o.nx), pitch: Math.atan2(z - player.eye, away) }; }
+function ivied(growth) { const b = sim.view.building.boards[0]; sim.set({ ivy: [[0, growth]], poll: sim.view.building.rooms.map((r, z) => (z === b.zone ? 0 : r.pollution0)) }); POSES.note(); }      // in clean air: elsewhere it would not have grown
+// Straight down from above the middle, north at the top, high enough for all of the floor in a picture 16 wide by 9 high, some way above the walls.
+function overhead() { const fov = 60, k = Math.tan(rad(fov) / 2); return { x: W / 2, y: H / 2, z: sim.view.building.height + Math.max(H / 2 / k, W / 2 / k * 9 / 16) * 1.06, yaw: rad(90), pitch: rad(-90), fov }; }
 
 // 250 cm from the first chute of the west wall, a little to one side of it (the lift shaft stands straight before it), looking at it.
 function atChute(open) {

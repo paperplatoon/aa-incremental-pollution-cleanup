@@ -18,6 +18,7 @@ export const FEEL = {
     fov: 2.5, pitch: 0.45,                 // degrees wider; degrees the view nods down
     rise: 0.045, hold: 0.12, back: 0.25,   // seconds: to the peak, until it lets go (from the start), easing back
   },
+  gust: { fov: 1.2, shake: 0.07, hz: 17 }, // the pyramid's gust, while it blows: degrees wider; degrees of tremble either way, × its power; tremble per second
   jump: 100,                               // cm in one frame that count as being moved, not as walking
 };
 
@@ -52,11 +53,12 @@ export function createCamFeel({ feel = FEEL, reduced = prefersLess } = {}) {
       flickT += dt; if (b.thrust > 0 && thrust === 0) flickT = 0;
       thrust = b.thrust;
     }
-    const jab = flickEnvelope(flickT, feel.flick);
+    const jab = flickEnvelope(flickT, feel.flick), g = view.gust, G = feel.gust, blow = g && G ? g.vis : 0;      // view.gust.vis is eased by the game: no clock of its own here
+    const tremble = blow ? k * RAD * G.shake * blow * g.power : 0, at = blow ? (view.time || 0) * G.hz * 2 * Math.PI : 0;
     out.up = k * B.up * height * Math.sin(phase * 2 * Math.PI); out.side = k * B.side * height * Math.sin(phase * Math.PI);
-    out.pitch = -k * RAD * (feel.push.dip * dip + feel.flick.pitch * jab);
-    out.roll = k * RAD * feel.lean.max * Math.max(-1, Math.min(1, vs / feel.lean.fullAt));     // clockwise is positive
-    out.fov = k * feel.flick.fov * jab;
+    out.pitch = -k * RAD * (feel.push.dip * dip + feel.flick.pitch * jab) + tremble * Math.sin(at);
+    out.roll = k * RAD * feel.lean.max * Math.max(-1, Math.min(1, vs / feel.lean.fullAt)) + tremble * 0.6 * Math.sin(at * 1.37 + 1);     // clockwise is positive
+    out.fov = k * (feel.flick.fov * jab + (blow ? G.fov * blow : 0));
     return out;
   }
   function feelCamera(camera, view, economy, dt) {

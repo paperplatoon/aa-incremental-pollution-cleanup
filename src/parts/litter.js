@@ -1,5 +1,6 @@
 // Litter: every piece is one quad whose fragment shader casts a ray, in the piece's own rolling frame, at one analytic
-// shape: a many-sided polyhedron (paper, foam), a squashed can, or a noise-dented ball (bag, apple).
+// shape: a many-sided polyhedron (paper, foam), a squashed can, or a noise-dented ball (bag, apple; in the pyramid a rotten orange takes the bag's place, and a
+// glowing uranium pellet the foam's: that one also has a halo and lights the floor, drawn with the transparent things).
 // The sun's shadow pass casts the same shape along the sun's direction, so shadows have the right outline.
 // All shape sizes are in units of the piece's physics radius; the shape always fits inside that radius.
 import { srgb, gain } from '../look.js';
@@ -76,12 +77,36 @@ const ART = {
     stalk: 0.055,                              // stalk thickness (half)
     sun: 0.8, sunPower: 38,                    // waxy highlight
   },
+  orange: {                                    // drawn instead of the bag where view.types[2] is the rotten orange (the pyramid)
+    radius: 0.94, flat: 0.04, dentScale: 1.7,  // body size; how much shorter it is from pole to pole (share); size of the dents (look.litter.orange.lump) in the outline
+    ambient: 1.3, bright: gain(1.15),          // multiplies look.litter.orange.ambient, as light.ambient does for the others; lifts the peel in the smog
+    mottle: 0.16,                              // uneven colour of the peel, light to dark
+    pores: 18, poreSize: [0.08, 0.36], poreJitter: 0.30, poreWarp: 0.55,           // pores per radius; where a pore's floor ends and its lip is (share of the spacing); how unevenly they sit
+    poreTilt: 1.1, poreDark: 0.16, poreFade: 1.5,        // how strongly pores bend the light; darkness inside them; they fade as detail this many times finer, a pore being narrower than the gap between two
+    rotFrom: 0.30, rotNoise: 0.95, rotEdge: 0.10, rotScale: 2.1,       // the rot is a cap: cosine of its half angle (0.30 = 35 % of the surface); raggedness, softness and lump size of its edge
+    sink: 0.055, rotBright: gain(1.25), rotDark: 0.18, rotGloss: 0.35, rotPores: 0.45,        // rot: depth (radii); lift of its colour in the smog; darkening towards its middle; share of the shine and of the pores left on it
+    halo: 0.22, haloDark: 0.35,                // stale peel round the rot: how far it reaches (cosine), and how much of the rot's colour it takes on
+    mould: 0.70, mouldFrom: 0.84, mouldNoise: 0.38, mouldEdge: 0.15, mouldScale: 5.5, mouldFine: 15, mouldFuzz: 0.30, mouldAmount: 0.92, mouldBright: gain(1.2),   // share of oranges with mould; cosine of its half angle; raggedness, softness, noise frequency; frequency and strength of the fuzz; opacity; lift of its colour
+    navel: 0.10, navelPit: 0.45,               // radius of the stem end; how strongly the peel dips towards it
+    sun: 1.6, sunPower: 34,                    // multiplies look.litter.orange.spec; tightness of the waxy highlight
+  },
   foam: {
     planes: [0.62, 0.98], round: 0.10,         // facet distances (wide range = irregular); width of the worn edges
     bright: gain(0.95),                        // as for paper
     beads: 5.0, beadTilt: 0.35, beadDark: gain(0.86),  // beads per radius; roundness; brightness of the gaps between beads
     glow: 0.10,                                // soft light inside the foam in shade
   },
+  uranium: {                                   // drawn instead of the foam where view.types[4].rare (the pyramid)
+    radius: 0.95,                              // body size: a true sphere in outline
+    facet: 0.60, seam: 0.05, seamLight: 0.30,  // how flat the pressed facets are (0 = smooth ball); width of the seams between them (radii); brightness lost in a seam
+    uneven: 0.30,                              // how much the facets differ in brightness
+    corePower: 1.7,                            // how tightly the bright middle is gathered
+    sunPower: 60,                              // tightness of the lamps' highlight
+    breathe: 0.14, rate: 1.9,                  // the slow swell in brightness: share up and down; radians per second (each piece has its own phase and a rate up to 30 % faster)
+    halo: { size: 2.7, power: 2.4, lift: 0.9, inside: 0.35, floor: 0.9 },          // reach (radii); falloff; how far it stands towards the eye, so it also washes over the neighbours (radii); share of it over the pellet itself; height over which it rises from nothing at the floor (radii)
+    pool: { size: 3.6, z: 0.8, sharp: 1.1 },   // reach (radii); height above the floor (cm); falloff
+  },
+  pulse: { ahead: 16, behind: 40, wrap: 0.50 },   // the pulse's light on the pieces (the pyramid): how far in front of the ring and behind it it reaches (cm, to a third); share that also reaches the sides turned away
 };
 
 const frac = x => x - Math.floor(x);
@@ -96,8 +121,10 @@ const rough = (d, k) => {
 };
 const FACE = fib(PLANES, 0).map(rough), CELL = fib(CELLS, 0.5).map(rough), FOLD = fib(FOLDS * 2, 1.1).filter((_, k) => k % 2 === 0);
 
-export function createLitter({ gl, look, layout, kit }) {
-  const L = look.litter, g = kit.glsl, A = ART, avg = c => c[0].map((x, i) => (x + c[1][i]) / 2);
+// orange: type 2 is a rotten orange, not a plastic bag. uranium: type 4 is a uranium pellet, not a foam chunk, and the pulse can light the
+// pieces. Settled when the shaders are built: the others' source is the same either way.
+function createPrograms({ look, kit }, orange, uranium) {
+  const L = look.litter, g = kit.glsl, A = ART, O = A.orange, U = A.uranium, avg = c => c[0].map((x, i) => (x + c[1][i]) / 2);
   const pick = a => `(ty == 0 ? ${g(a[0])} : ty == 1 ? ${g(a[1])} : ty == 2 ? ${g(a[2])} : ty == 3 ? ${g(a[3])} : ${g(a[4])})`;
   const table = (name, rows) => `const vec3 ${name}[${rows.length}] = vec3[${rows.length}](${rows.map(g).join(',')});\n`;
   const INPUT = `
@@ -134,7 +161,7 @@ float gapCover(float gap, vec3 n1, vec3 n2, vec3 rd, float px){
 Hit solve(int ty, float sd, vec3 ro, vec3 rd, float px){
   Hit h; h.a = 0.0; h.t = 0.0; h.edge = 1.0; h.n = -rd; h.n2 = -rd; h.part = 0;
   float tb = -dot(ro, rd); vec3 c = ro + rd*tb; float dd = length(c); vec3 cd = c/max(dd, 1e-4);   // closest approach to the centre
-  if (ty == 0 || ty == 4) {                     // polyhedron, its corners rubbed off by the unit sphere
+  if (ty == 0${uranium ? '' : ' || ty == 4'}) {                     // polyhedron, its corners rubbed off by the unit sphere
     float half0 = sqrt(max(1.0 - dd*dd, 0.0)), t0 = -1e6, t1 = -1e6, tf = 1e6; vec3 nf = rd;
     vec2 range = ty == 0 ? ${g(A.paper.planes)} : ${g(A.foam.planes)};
     for (int k = 0; k < ${PLANES}; k++) {
@@ -167,7 +194,10 @@ Hit solve(int ty, float sd, vec3 ro, vec3 rd, float px){
     h.a = min(side, capped ? gapCover(tf - t0, h.n, nf, rd, px) : 1.0); h.t = t0;
   } else {                                      // ball whose outline follows the lumps
     float re;
-    if (ty == 2) re = 1.0 - ${g(L.bag.lump)}*mix(0.45, noise3(cd*${g(A.bag.puff)} + sd*83.0).x, dd*dd);
+    ${uranium ? `if (ty == 4) re = ${g(U.radius)};
+    else ` : ''}if (ty == 2) ${orange
+    ? `re = ${g(O.radius)}*(1.0 - dd*dd*(${g(L.orange.lump)}*(noise3(cd*${g(O.dentScale)} + sd*83.0).x - 0.5) + ${g(O.flat)}*cd.z*cd.z))`
+    : `re = 1.0 - ${g(L.bag.lump)}*mix(0.45, noise3(cd*${g(A.bag.puff)} + sd*83.0).x, dd*dd)`};
     else { float th = acos(clamp(cd.z, -1.0, 1.0))/${g(A.apple.dimpleWidth)}; re = ${g(A.apple.radius)}*(1.0 - ${g(A.apple.dimple)}*exp(-th*th)*dd*dd - 0.05*smoothstep(0.2, 1.0, -cd.z)); }
     h.a = (re - dd)/px + 0.5; float hw = sqrt(max(re*re - dd*dd, 0.0)); h.t = tb - hw; h.n = normalize(ro + rd*h.t);
     if (ty == 3) {
@@ -194,6 +224,84 @@ Hit solve(int ty, float sd, vec3 ro, vec3 rd, float px){
 `;
   const VARY = q => `flat ${q} ivec2 vType; flat ${q} vec4 vI; flat ${q} vec4 vQ; ${q} vec3 vRay;\n`;
 
+  const BAG = `                         // ── plastic bag
+    c = sd < 0.5 ? ${g(L.bag.colors[0])} : (sd < 0.8 ? ${g(L.bag.colors[1])} : ${g(L.bag.colors[2])});
+    const vec3 WF = ${g(A.bag.wrinkle)}; vec3 base = n;
+    vec4 big = noise3(n*${g(A.bag.puff)} + sd*83.0), fine = noise3(n*WF + big.yzw*0.35 + sd*31.0);
+    float x = 2.0*fine.x - 1.0, ridge = 1.0 - smoothstep(0.0, 0.35 + 4.0*px, abs(x)), f = seen(3.0, px);
+    vec3 tilt = big.yzw*${g(A.bag.puffTilt)} + clamp(x*4.0, -1.0, 1.0)*fine.yzw*WF/WF.x*${g(A.bag.wrinkleTilt)}*f*mix(0.2, 1.0, ridge);   // tilt at the creases, calm between them
+    n = normalize(n + tilt - n*dot(n, tilt));
+    if (s1 < ${g(A.bag.logoShare)}) {
+      const float LS = ${g(A.bag.logoSize)}; vec2 q = (base.xy + big.yz*0.025)/LS;                // a panel of three shop-name bars, one short
+      float row = (q.y + 0.66)/0.44, bar = floor(row), end = bar < 0.5 ? 0.35 : 1.0, e = 0.06 + px/LS;
+      float ink = (1.0 - smoothstep(0.30 - e, 0.30 + e, abs(row - bar - 0.5)))*(1.0 - smoothstep(end - e, end + e, abs(q.x)))*step(0.0, row)*step(row, 3.0);
+      c = mix(c, ${g(A.bag.logo)}, ${g(A.bag.logoAmount)}*ink*step(0.0, base.z)*(0.55 + 0.45*fine.x));
+    }
+    c *= ${g(A.bag.body[0])} + ${g(A.bag.body[1])}*big.x + ${g(A.bag.body[2])}*ridge*f;
+    wrap = ${g(A.bag.wrap)}; specK = ${g(A.bag.sun)}; specP = mix(12.0, ${g(A.bag.sunPower)}, f);
+    float thin = 1.0 - max(dot(base, -rd), 0.0);
+    glow = c*${g(A.bag.through)}*(0.15 + 0.85*thin*thin)*pow(max(dot(view, uSunDir), 0.0), 2.0);
+`, ORANGE = `                         // ── rotten orange
+    vec3 at = normalize(p), axis = normalize(vec3(fract(sd*vec2(61.7, 149.3)) - 0.5, fract(sd*223.1) - 0.5) + vec3(1e-4, 0.0, 0.0));
+    vec4 soft = noise3(at*${g(O.rotScale)} + sd*47.0), fuzz = noise3(at*${g(O.mouldScale)} + sd*19.0);
+    vec3 q = at*${g(O.pores)} + (soft.yzw + fuzz.yzw)*${g(O.poreWarp)} + sd*23.0, ia = floor(q + 0.5), ib = floor(q), a = q - ia, b = q - ib - 0.5;
+    if (dot(b, b) < dot(a, a)) { a = b; ia = ib + 0.5; }                            // nearest point of a packed lattice, as in the foam; the peel cuts through it, so the pores vary in size
+    a -= (vec3(h31(ia), h31(ia + 17.3), h31(ia + 41.9)) - 0.5)*${g(O.poreJitter)};
+    float cap = dot(at, axis), x = cap + ${g(O.rotNoise)}*(soft.x - 0.5) + 0.12*(fuzz.x - 0.5) - ${g(O.rotFrom)};      // above 0: rotten
+    float rot = smoothstep(-${g(O.rotEdge)}, ${g(O.rotEdge)}, x), halo = smoothstep(-${g(O.rotEdge)} - ${g(O.halo)}, ${g(O.rotEdge)}, x), f = seen(${g(O.pores * O.poreFade)}, px);
+    c = ${g(L.orange.peel)}*${g(O.bright)}*(1.0 + ${g(O.mottle)}*(fuzz.x + soft.z*0.25 - 0.5));
+    c = mix(c, ${g(L.orange.rot)}, ${g(O.haloDark)}*halo);
+    c = mix(c, ${g(L.orange.rot)}*${g(O.rotBright)}*(1.0 - ${g(O.rotDark)}*smoothstep(0.0, 0.7, x)), rot);
+    vec2 np = at.xy; float nd = length(np), top = step(0.0, at.z), navel = top*(1.0 - smoothstep(${g(O.navel)} - w, ${g(O.navel)} + w, nd*${g(O.radius)}));
+    c = mix(c, ${g(L.orange.navel)}, navel);
+    float mould = 0.0;
+    if (rot > 0.0 && fract(sd*57.3) < ${g(O.mould)}) {
+      float fluff = ${g(O.mouldFuzz)}*(noise3(at*${g(O.mouldFine)} + sd*31.0).x - 0.5)*seen(${g(O.mouldFine * 0.5)}, px);
+      mould = ${g(O.mouldAmount)}*rot*smoothstep(-${g(O.mouldEdge)}, ${g(O.mouldEdge)}, cap + ${g(O.mouldNoise)}*(fuzz.x - 0.5) + fluff - ${g(O.mouldFrom)});
+    }
+    c = mix(c, ${g(L.orange.mould)}*${g(O.mouldBright)}, mould);
+    float pit = (1.0 - smoothstep(${g(O.poreSize[0])}, ${g(O.poreSize[1])}, length(a)))*f*mix(1.0, ${g(O.rotPores)}, rot)*(1.0 - mould)*(1.0 - navel);
+    c *= 1.0 - ${g(O.poreDark)}*pit;
+    vec3 tilt = -a*${g(O.poreTilt)}*4.0*pit*(1.0 - pit);                                     // each pore is a dent: its walls lean towards its middle
+    tilt += (axis + ${g(O.rotNoise * O.rotScale)}*soft.yzw)*(${g(O.sink)}*rot*(1.0 - rot)*4.0/${g(2 * O.rotEdge)});      // the peel steps down into the rot
+    tilt -= vec3(np/max(nd, 1e-3), 0.0)*(${g(O.navelPit)}*top*smoothstep(0.0, 0.08, nd)*(1.0 - smoothstep(0.08, 0.30, nd)));
+    n = normalize(n + tilt - n*dot(n, tilt));
+    specK = ${g(L.orange.spec * O.sun)}*mix(1.0, ${g(O.rotGloss)}, rot)*(1.0 - mould)*(1.0 - 0.7*navel); specP = ${g(O.sunPower)};
+`;
+
+  const FOAM = `                                      // ── foam chunk
+    c = ${g(L.foam.color)}*${g(A.foam.bright)};
+    float worn = max(${g(A.foam.round)}, px);
+    n = normalize(mix(n, h.n + h.n2, 0.5*(1.0 - smoothstep(0.0, worn, h.edge))));
+    vec3 q = p*${g(A.foam.beads)} + sd*23.0 + 0.22*sin(p.yzx*7.0), a = q - floor(q + 0.5), b = q - floor(q) - 0.5;
+    if (dot(b, b) < dot(a, a)) a = b;           // nearest bead of a packed lattice
+    float f = seen(${g(A.foam.beads)}*1.4, px), gap = smoothstep(0.30, 0.56, length(a));
+    n = normalize(n + a*${g(A.foam.beadTilt)}*2.0*f);
+    c *= mix(1.0, ${g(A.foam.beadDark)}, mix(0.35, gap, f));
+    glow = c*${g(A.foam.glow)}; wrap = 0.15;
+  }
+`, URANIUM = `                                      // ── uranium pellet: pressed facets over a light that sits inside
+    vec3 at = normalize(p); float b0 = -9.0, b1 = -9.0; int cell = 0;
+    for (int k = 0; k < ${CELLS}; k++) { float d = dot(at, CELL[k]); if (d > b0) { b1 = b0; b0 = d; cell = k; } else b1 = max(b1, d); }
+    float wide = max(${g(U.seam)}, 1.5*px), seam = (1.0 - smoothstep(0.0, wide, b0 - b1))*${g(U.seam)}/wide;
+    float own = fract(sin(float(cell)*12.9898 + sd*61.0)*43758.5) - 0.5;
+    n = normalize(mix(at, CELL[cell], ${g(U.facet)}*(1.0 - seam)));
+    c = ${g(L.uranium.body)}; specK = ${g(L.uranium.spec)}; specP = ${g(U.sunPower)};
+    float deep = pow(max(dot(n, -rd), 0.0), ${g(U.corePower)});                      // looking at the middle, one looks through the most of it
+    emit = mix(${g(L.uranium.edge)}*${g(L.uranium.edgeGain)}, ${g(L.uranium.core)}*${g(L.uranium.coreGain)}, deep);
+    emit *= (1.0 + ${g(U.uneven)}*own)*(1.0 - ${g(U.seamLight)}*seam)*breathe(sd);
+  }
+`;
+  // One pellet's brightness over time, about 1: shared by the pellet, its halo and its light on the floor.
+  const BREATHE = `float breathe(float sd){ return 1.0 + ${g(U.breathe)}*sin(uTime*${g(U.rate)}*(1.0 + 0.3*fract(sd*91.7)) + sd*6.2832); }\n`;
+  // The pulse's ring as it passes: light from the front, on the sides turned to it.
+  const RING = `
+  if (uPulse.w > 0.0) {
+    vec2 away = wp.xy - uPulse.xy; float d = length(away), x = d - uPulse.z; vec3 to = vec3(-away/max(d, 1.0)*sign(x), 0.35);
+    emit += (c + 0.04)*${g(look.pulse.litter)}*(${g(look.pulse.litterGain)}*uPulse.w*exp(-abs(x)/(x > 0.0 ? ${g(A.pulse.ahead)} : ${g(A.pulse.behind)}))*mix(max(dot(n, normalize(to)), 0.0), 1.0, ${g(A.pulse.wrap)}));
+  }
+  float clear = dot(emit, vec3(1.0)) > 0.0 ? 1.0 - fogAmount(wp) : 0.0;`;
+
   const prog = kit.program('litter', INPUT + TURN + VARY('out') + `
 flat out float vSeed; flat out float vWet; flat out vec3 vEye; flat out vec3 vGround;
 void main(){
@@ -208,7 +316,7 @@ void main(){
   gl_Position = uVP*vec4(uEye + vRay, 1.0);
 }`, SHAPE + VARY('in') + `
 flat in float vSeed; flat in float vWet; flat in vec3 vEye; flat in vec3 vGround; out vec4 o;
-float seen(float freq, float px){ return 1.0 - smoothstep(${g(A.detail[0])}, ${g(A.detail[1])}, freq*px); }  // detail finer than the pixels fades out
+${uranium ? BREATHE + 'uniform vec4 uPulse;                             // where it went off; how far the ring is; its strength\n' : ''}float seen(float freq, float px){ return 1.0 - smoothstep(${g(A.detail[0])}, ${g(A.detail[1])}, freq*px); }  // detail finer than the pixels fades out
 void main(){
   int ty = vType.x; float sd = vSeed, r = vI.w;
   vec3 view = normalize(vRay), rd = unturn(vQ, view);
@@ -217,7 +325,7 @@ void main(){
   if (h.a <= (MSAA == 1 ? 0.02 : 0.5)) discard;
   vec3 p = vEye + rd*h.t, n = h.n, c, glow = vec3(0.0);
   float wrap = 0.0, specK = 0.0, specP = 1.0, mirror = 0.0, s1 = fract(sd*57.31), s2 = fract(sd*113.7), w = max(px, 0.012);
-  vec3 tint = vec3(1.0);
+  vec3 tint = vec3(1.0);${uranium ? ' vec3 emit = vec3(0.0);' : ''}
 
   if (ty == 0) {                                // ── paper wad
     c = ${g(L.paper.color)}*mix(${g(L.paper.shade[0])}, ${g(L.paper.shade[1])}, s2);
@@ -269,24 +377,7 @@ void main(){
       } else n = normalize(n - vec3(q, 0.0)*0.7*(1.0 - lip));                            // domed base
     }
     specK = ${g(A.can.sun)}; specP = ${g(A.can.sunPower)};
-  } else if (ty == 2) {                         // ── plastic bag
-    c = sd < 0.5 ? ${g(L.bag.colors[0])} : (sd < 0.8 ? ${g(L.bag.colors[1])} : ${g(L.bag.colors[2])});
-    const vec3 WF = ${g(A.bag.wrinkle)}; vec3 base = n;
-    vec4 big = noise3(n*${g(A.bag.puff)} + sd*83.0), fine = noise3(n*WF + big.yzw*0.35 + sd*31.0);
-    float x = 2.0*fine.x - 1.0, ridge = 1.0 - smoothstep(0.0, 0.35 + 4.0*px, abs(x)), f = seen(3.0, px);
-    vec3 tilt = big.yzw*${g(A.bag.puffTilt)} + clamp(x*4.0, -1.0, 1.0)*fine.yzw*WF/WF.x*${g(A.bag.wrinkleTilt)}*f*mix(0.2, 1.0, ridge);   // tilt at the creases, calm between them
-    n = normalize(n + tilt - n*dot(n, tilt));
-    if (s1 < ${g(A.bag.logoShare)}) {
-      const float LS = ${g(A.bag.logoSize)}; vec2 q = (base.xy + big.yz*0.025)/LS;                // a panel of three shop-name bars, one short
-      float row = (q.y + 0.66)/0.44, bar = floor(row), end = bar < 0.5 ? 0.35 : 1.0, e = 0.06 + px/LS;
-      float ink = (1.0 - smoothstep(0.30 - e, 0.30 + e, abs(row - bar - 0.5)))*(1.0 - smoothstep(end - e, end + e, abs(q.x)))*step(0.0, row)*step(row, 3.0);
-      c = mix(c, ${g(A.bag.logo)}, ${g(A.bag.logoAmount)}*ink*step(0.0, base.z)*(0.55 + 0.45*fine.x));
-    }
-    c *= ${g(A.bag.body[0])} + ${g(A.bag.body[1])}*big.x + ${g(A.bag.body[2])}*ridge*f;
-    wrap = ${g(A.bag.wrap)}; specK = ${g(A.bag.sun)}; specP = mix(12.0, ${g(A.bag.sunPower)}, f);
-    float thin = 1.0 - max(dot(base, -rd), 0.0);
-    glow = c*${g(A.bag.through)}*(0.15 + 0.85*thin*thin)*pow(max(dot(view, uSunDir), 0.0), 2.0);
-  } else if (ty == 3) {                         // ── rotten apple
+  } else if (ty == 2) {${orange ? ORANGE : BAG}  } else if (ty == 3) {                         // ── rotten apple
     if (h.part == 2) c = ${g(L.apple.stem)}*${g(A.apple.stalkGain)};
     else {
       vec3 skin = ${g(L.apple.skin)}*${g(A.apple.bright)}, rot = ${g(L.apple.rot)}*${g(A.apple.bright)};
@@ -306,18 +397,7 @@ void main(){
         n = normalize(n - slope*(at*at.z - vec3(0.0, 0.0, 1.0))/max(sin(th), 0.05)); c *= 1.0 - 0.45*exp(-k*k*2.5);
       }
     }
-  } else {                                      // ── foam chunk
-    c = ${g(L.foam.color)}*${g(A.foam.bright)};
-    float worn = max(${g(A.foam.round)}, px);
-    n = normalize(mix(n, h.n + h.n2, 0.5*(1.0 - smoothstep(0.0, worn, h.edge))));
-    vec3 q = p*${g(A.foam.beads)} + sd*23.0 + 0.22*sin(p.yzx*7.0), a = q - floor(q + 0.5), b = q - floor(q) - 0.5;
-    if (dot(b, b) < dot(a, a)) a = b;           // nearest bead of a packed lattice
-    float f = seen(${g(A.foam.beads)}*1.4, px), gap = smoothstep(0.30, 0.56, length(a));
-    n = normalize(n + a*${g(A.foam.beadTilt)}*2.0*f);
-    c *= mix(1.0, ${g(A.foam.beadDark)}, mix(0.35, gap, f));
-    glow = c*${g(A.foam.glow)}; wrap = 0.15;
-  }
-
+  } else {${uranium ? URANIUM : FOAM}
   // ── light, in world space
   n = normalize(turn(vQ, n)); vec3 rel = turn(vQ, p), wp = vI.xyz + rel*r, ball = normalize(rel);
   float sh = sunShadow(wp + uSunDir*max(${g(A.light.selfPush)} - dot(rel, uSunDir), 0.0)*r, ball);
@@ -325,7 +405,7 @@ void main(){
   float low = vWet < 0.0 ? 0.0 : (1.0 - smoothstep(0.0, 1.3, wp.z/r))*(1.0 - up);
   float open = 1.0 - ${g(A.light.groundDark)}*low;                                 // sky and bounce blocked near the contact point
   vec3 bounce = vGround*(uSunColor*(uSunDir.z*sh) + uSkyAmbient)*((1.0 - up)*${g(A.light.bounce)}*(vWet < 0.0 ? 0.0 : 1.0));
-  vec3 amb = (hemisphere(n)*${pick(['paper', 'can', 'bag', 'apple', 'foam'].map((k, i) => L[k].ambient * A.light.ambient[i]))} + bounce)*open;
+  vec3 amb = (hemisphere(n)*${pick(['paper', 'can', 'bag', 'apple', 'foam'].map((k, i) => (i === 2 && orange ? L.orange.ambient * O.ambient : i === 4 && uranium ? L.uranium.ambient : L[k].ambient * A.light.ambient[i])))} + bounce)*open;
   float fres = pow(1.0 - facing, ${g(A.light.rimPower)});
   vec3 col = c*(uSunColor*(nl*sh) + amb)*(1.0 - (1.0 - ${g(A.can.diffuse)})*mirror) + glow*(uSunColor*sh + uSkyAmbient);
   col += uSkyAmbient*(${g(A.light.rim)}*fres*up*up*open);
@@ -346,8 +426,8 @@ void main(){
     float lw = max(${g(A.puddle.lineWidth)}, 2.5*px);                             // at least a couple of pixels, fainter as it widens
     col += (uSkyAmbient + uSunColor*0.35*sh)*(${g(A.puddle.line)}*${g(A.puddle.lineWidth)}/lw*vWet*(1.0 - smoothstep(lw*0.5, lw, abs(z))));
   }
-  vec4 clip = uVP*vec4(wp, 1.0); gl_FragDepth = clamp(clip.z/clip.w*0.5 + 0.5, 0.0, 1.0);
-  o = vec4(applyFog(col, wp), h.a);
+  vec4 clip = uVP*vec4(wp, 1.0); gl_FragDepth = clamp(clip.z/clip.w*0.5 + 0.5, 0.0, 1.0);${uranium ? RING : ''}
+  o = vec4(applyFog(col, wp)${uranium ? ' + emit*clear' : ''}, h.a);
 }`);
 
   const depth = kit.program('litter shadow', INPUT + TURN + VARY('out') + `
@@ -386,6 +466,40 @@ void main(){
   o = vec4((uSkyAmbient*${g(A.water.sky)} + uSunColor*${g(A.water.sun)})*(lightA/max(all, 1e-3)), all*(1.0 - fogAmount(vW)));
 }`);
 
+  // Uranium's light in the air round it and on the floor: added to the picture, so premultiplied with nothing covered.
+  const LIGHTS = `
+layout(location=0) in vec2 aPos;
+layout(location=1) in vec4 aI;                  // centre, radius
+layout(location=2) in vec2 aS;                  // seed; 1 on the floor, 0 falling
+${BREATHE}out vec2 vP; out vec3 vW; flat out vec3 vK;`;
+  const halo = uranium && kit.program('uranium halo', `${LIGHTS}
+float fogAmountAt(vec3 wp){ vec2 h = hazeTo(wp); return 1.0 - exp(-(length(wp - uEye)*uFogDensity + h.x*h.y*${g(look.airMap.density)})); }      // as in the shared fog, which only the fragment stage has
+void main(){
+  vec3 to = uEye - aI.xyz; float d = length(to); to /= d; float lift = min(${g(U.halo.lift)}*aI.w, d*0.5);
+  vP = aPos*${g(U.halo.size)}; vW = aI.xyz + to*lift + (uCamRight*vP.x + uCamUp*vP.y)*(aI.w*(1.0 - lift/d));      // nearer the eye, so smaller by as much
+  vK = vec3(breathe(aS.x)*(1.0 - fogAmountAt(aI.xyz)), aI.w, aS.y); gl_Position = uVP*vec4(vW, 1.0);
+}`, `
+in vec2 vP; in vec3 vW; flat in vec3 vK; out vec4 o;
+void main(){
+  float d = length(vP), x = max(1.0 - max(d - 1.0, 0.0)/${g(U.halo.size - 1)}, 0.0);          // 1 at the pellet's outline … 0 at the reach
+  float a = pow(x, ${g(U.halo.power)})*mix(${g(U.halo.inside)}, 1.0, smoothstep(0.55, 1.0, d))*mix(1.0, smoothstep(0.0, ${g(U.halo.floor)}*vK.y, vW.z), vK.z);
+  if (a <= 0.0) discard;
+  o = vec4(${g(L.uranium.halo)}*(${g(L.uranium.haloGain)}*a*vK.x), 0.0);
+}`), glow = uranium && kit.program('uranium light on the floor', `${LIGHTS}
+void main(){ vP = aPos*${g(U.pool.size)}; vW = vec3(aI.xy + vP*aI.w, ${g(U.pool.z)}); vK = vec3(breathe(aS.x)*aS.y, 0.0, 0.0); gl_Position = uVP*vec4(vW, 1.0); }`, `
+in vec2 vP; in vec3 vW; flat in vec3 vK; out vec4 o;
+void main(){
+  float d2 = dot(vP, vP), a = pow(1.0 + d2, -${g(U.pool.sharp)})*smoothstep(1.0, 0.5, sqrt(d2)/${g(U.pool.size)});
+  if (a*vK.x <= 0.0) discard;
+  o = vec4(${g(L.uranium.pool)}*(${g(L.uranium.poolGain)}*a*vK.x*(1.0 - fogAmount(vW))), 0.0);
+}`);
+  return { prog, depth, contact, halo, glow };
+}
+
+export function createLitter({ gl, look, layout, kit }) {
+  const L = look.litter, A = ART;
+  let prog = null, depth = null, contact = null, halo = null, glow = null, orange = false, uranium = false;      // built at the first update, once the view tells what types 2 and 4 are
+
   // ── orientation: a quaternion x, y, z, w in Q. These functions work on Q in place, so nothing is allocated per frame.
   const Q = new Float64Array(4);
   function start(seed) {                       // a random but repeatable first pose (Shoemake)
@@ -401,8 +515,9 @@ void main(){
   function reach(type, seed) {
     const a = Q[0], b = Q[1], c = Q[2], d = Q[3], x = -2 * (a * c - d * b), y = -2 * (b * c + d * a), z = -(1 - 2 * (a * a + b * b));    // world down, in the piece's frame
     if (type === 1) { const S = A.can.size, u = x * S[0], v = y * S[1]; return Math.abs(z) * S[2] + Math.sqrt(u * u + v * v); }
-    if (type === 2) return 1 - L.bag.lump * 0.45;
+    if (type === 2) return orange ? A.orange.radius * (1 - A.orange.flat * z * z) : 1 - L.bag.lump * 0.45;
     if (type === 3) return A.apple.radius;
+    if (type === 4 && uranium) return A.uranium.radius;
     const P = type === 0 ? A.paper.planes : A.foam.planes, lo = P[0], hi = P[1]; let m = 1;
     for (let k = 0; k < PLANES; k++) {
       const f = FACE[k], e = f[0] * x + f[1] * y + f[2] * z;
@@ -428,13 +543,30 @@ void main(){
   const STRIDE = 12, SCANS = 64, tex = gl.createTexture();       // SCANS: full searches allowed per frame (a new game changes every piece at once)
   let now = null, was = null, count = 0, resting = 0, buf = null, mesh = null, GW = 0, GH = 0, pit = null, pitR = 0;
   function build(v) {
+    orange = v.types[2].name === 'rotten orange'; uranium = !!v.types[4].rare; ({ prog, depth, contact, halo, glow } = createPrograms({ look, kit }, orange, uranium));
     const max = v.X.length + v.FX.length;
     now = new Float32Array(max * STRIDE); was = new Float32Array(max * STRIDE); buf = kit.buffer(now, gl.DYNAMIC_DRAW);
     const at = (loc, size, offset) => ({ loc, size, buffer: buf, stride: STRIDE, offset, divisor: 1 });
     mesh = kit.mesh({ mode: gl.TRIANGLE_STRIP, count: 4, attributes: [{ loc: 0, size: 2, data: kit.QUAD }, at(1, 4, 0), at(2, 2, 4), at(3, 4, 6), at(4, 2, 10)] });
+    if (uranium) {
+      gems = new Float32Array(max * GEM); gemBuf = kit.buffer(gems, gl.DYNAMIC_DRAW);
+      const gem = (loc, size, offset) => ({ loc, size, buffer: gemBuf, stride: GEM, offset, divisor: 1 });
+      gemMesh = kit.mesh({ mode: gl.TRIANGLE_STRIP, count: 4, attributes: [{ loc: 0, size: 2, data: kit.QUAD }, gem(1, 4, 0), gem(2, 2, 4)] });
+    }
     GW = v.GW; GH = v.GH;
     gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R8, GW, GH);
     for (const [k, x] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, x);
+  }
+  // ── the uranium among them, for its halo and floor light: x, y, z, radius, seed, 1 on the floor or 0 falling. And the pulse's ring.
+  const GEM = 6; let gems = null, gemBuf = null, gemMesh = null, gemCount = 0; const ring = new Float32Array(4);
+  function shine(v) {
+    let n = 0;
+    for (let i = 0, o = 0; i < count; i++, o += STRIDE) if (now[o + 4] >= 4 && now[o + 4] < 5) {
+      const k = n++ * GEM; for (let j = 0; j < 4; j++) gems[k + j] = now[o + j]; gems[k + 4] = now[o + 4] - 4; gems[k + 5] = now[o + 5] < 0 ? 0 : 1;
+    }
+    gemCount = n; if (n) { gl.bindBuffer(gl.ARRAY_BUFFER, gemBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, gems, 0, n * GEM); }
+    const p = v.pulse, left = p && p.count > 0 ? 1 - Math.max(0, p.age - p.wave) / look.pulse.fade : 0;
+    ring[3] = left > 0 ? left * left : 0; if (left > 0) { ring[0] = p.x; ring[1] = p.y; ring[2] = p.radius * Math.min(1, p.age / p.wave); }
   }
   let scans = 0, calm = 1;
   const demoStir = +new URLSearchParams(globalThis.location ? location.search : '').get('demoStir') || 0;      // ?demoStir=1: every piece in water ripples, even in a frozen frame
@@ -477,6 +609,7 @@ void main(){
       for (let i = 0; i < NF; i++) write(N + i, v.FX[i], v.FY[i], v.FZ[i], v.FR[i], v.FSH[i], true, dt, N, before, beforeLive);
       count = N + NF; resting = N;
       gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, now, 0, count * STRIDE);
+      if (uranium) shine(v);
     },
     drawShadow() { gl.useProgram(depth.p); lush(depth); mesh.draw(count); },
     drawOpaque() {
@@ -484,10 +617,16 @@ void main(){
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       mesh.draw(resting);
       gl.disable(gl.BLEND); gl.depthMask(true);
-      gl.useProgram(prog.p); lush(prog);
+      gl.useProgram(prog.p); lush(prog); if (uranium) gl.uniform4fv(prog.u.uPulse, ring);
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);         // smooth outlines; a no-op without MSAA
       mesh.draw(count);
     },
-    dispose() { if (mesh) mesh.dispose(); gl.deleteBuffer(buf); gl.deleteTexture(tex); for (const p of [prog, depth, contact]) gl.deleteProgram(p.p); },
+    drawTransparent() {
+      if (!gemCount) return;
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.useProgram(glow.p); gemMesh.draw(gemCount);
+      gl.useProgram(halo.p); gemMesh.draw(gemCount);
+    },
+    dispose() { if (mesh) mesh.dispose(); if (gemMesh) { gemMesh.dispose(); gl.deleteBuffer(gemBuf); } gl.deleteBuffer(buf); gl.deleteTexture(tex); for (const p of [prog, depth, contact, halo, glow]) if (p) gl.deleteProgram(p.p); },
   };
 }

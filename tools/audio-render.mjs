@@ -14,7 +14,7 @@ const out = resolve(a.out); mkdirSync(out, { recursive: true });
 function kit() {
   const { createAudio, frameOf, SOUND } = window.__audition, SR = 48000, FPS = 60;
   const rng = seed => () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
-  const ev = (type, o) => ({ type, strength: 1, litter: 0, organic: true, kind: 0, afterFlick: false, pan: 0, ...o });
+  const ev = (type, o) => ({ type, strength: 1, litter: 0, organic: true, rare: false, kind: 0, afterFlick: false, pan: 0, ...o });
   // A minute of play, repeated every 20 s: sweep, flick, bank, buy, plant, blow, hedgehogs, a milestone
   function play(t, dt, prog, seen, random) {
     const s = t % 20, f = frameOf({ prog, suction: 0.25, suctionDist: 300, suctionPan: 0.3, x: 500, y: 400, blowPower: 1.5 }), once = (at, ...e) => { const key = Math.floor(t / 20) + ':' + at; if (s >= at && !seen.has(key)) { seen.add(key); f.events.push(...e); } };
@@ -36,7 +36,11 @@ function kit() {
     const N = 4096, spec = new Float64Array(N / 2), hop = Math.max(N, Math.floor(n / 400));
     for (let at = 0; at + N < n; at += hop) { const re = new Float64Array(N), im = new Float64Array(N); for (let i = 0; i < N; i++) re[i] = (L[at + i] + R[at + i]) / 2 * (0.5 - 0.5 * Math.cos(2 * Math.PI * i / N)); fft(re, im); for (let k = 1; k < N / 2; k++) spec[k] += re[k] ** 2 + im[k] ** 2; }
     let num = 0, den = 0, high = 0; for (let k = 1; k < N / 2; k++) { const f = k * SR / N; num += f * spec[k]; den += spec[k]; if (f > 6000) high += spec[k]; }
-    return { peak: dB(peak), rms: dB(Math.sqrt(sum / n)), loudest: dB(Math.sqrt(loudest / W)), dc: +Math.max(Math.abs(dcL), Math.abs(dcR)).toFixed(6) / n, clipped, bad, centroid: Math.round(num / (den || 1)), above6k: +(100 * high / (den || 1)).toFixed(1) };
+    const M = SOUND.master, k = 10 ** (M.ceilingKnee / 20), room = 10 ** (M.ceiling / 20) - k; let bent = 0; for (let i = 0; i < n; i++) if (Math.max(Math.abs(L[i]), Math.abs(R[i])) > k) bent++;
+    // The output can never exceed the ceiling, so "clipped" alone says little. into: the peak before the ceiling bent it; bent: ms spent above its knee
+    // lasts: s from the first to the last moment within 40 dB of the peak, the room's own echo included
+    let first = -1, last = -1; for (let i = 0; i < n; i++) if (Math.max(Math.abs(L[i]), Math.abs(R[i])) > peak * 0.01) { if (first < 0) first = i; last = i; }
+    return { lasts: +((last - first) / SR).toFixed(2), peak: dB(peak), into: dB(peak <= k ? peak : k + room * Math.atanh(Math.min(0.999999, (peak - k) / room))), bent: +(1000 * bent / SR).toFixed(2), rms: dB(Math.sqrt(sum / n)), loudest: dB(Math.sqrt(loudest / W)), dc: +Math.max(Math.abs(dcL), Math.abs(dcR)).toFixed(6) / n, clipped, bad, centroid: Math.round(num / (den || 1)), above6k: +(100 * high / (den || 1)).toFixed(1) };
   }
   // The strongest spectral peak of each half second, in cents from the nearest note of the scale
   function tuning(b, scale) {
@@ -67,17 +71,19 @@ function kit() {
     return { heard, frame(audio, dt) {
       const t = k++ * dt; while (todo.length && t >= todo[0][0]) sim.set(todo.shift()[1]);
       for (let s = 2; s > 0; s--) sim.step(s); sim.collect(dt); sim.updatePlants(dt); sim.updateGround(dt); sim.updateFalling(dt); sim.easeVisuals(); if (k % 12 === 0) sim.checkCleared();
-      const f = audio.update(view, economy, dt); for (const e of f.events) heard.push(`${t.toFixed(2)} ${e.type}`); if (k % 120 === 1) heard.push(`${t.toFixed(0)} s: room ${f.room} foul ${f.foul.toFixed(2)}`);
+      const f = audio.update(view, economy, dt); for (const e of f.events) heard.push(`${t.toFixed(2)} ${e.type}${e.type === 'pulse' ? ` (threw ${view.pulse.hit})` : ''}`); if (k % 120 === 1) heard.push(`${t.toFixed(0)} s: room ${f.room} foul ${f.foul.toFixed(2)}`);
     } };
   }
-  window.__render = async ({ place = 1, prog = 0, seconds = 4, music = false, ambience = false, mode = 'cue', event, act, frame, grounded, held, script, kept, solo, seed = 5 }) => {
+  window.__render = async ({ place = 1, prog = 0, seconds = 4, music = false, ambience = false, mode = 'cue', event, act, frame, grounded, held, script, kept, solo, seed = 5, events = [], frames = [] }) => {
     const was = {}; if (solo) for (const k of ['vent', 'buzz', 'drone', 'tick', 'breath']) if (!solo.includes(k)) { was[k] = SOUND.indoor[k].db; SOUND.indoor[k].db = -200; }      // solo: only these layers of the office's air
     const fly = mode === 'flight' ? await flight(prog, grounded, held) : mode === 'office' ? await office(script, kept) : null;
-    const ctx = new OfflineAudioContext(2, seconds * SR, SR), random = rng(seed), audio = createAudio({ context: ctx, random, place, music }), seen = new Set(), dt = 1 / FPS; audio.setAmbience(ambience); let k = 0;
+    const ctx = new OfflineAudioContext(2, seconds * SR, SR), random = rng(seed), audio = createAudio({ context: ctx, random, place, music }), seen = new Set(), dt = 1 / FPS, due = events.slice().sort((p, q) => p[0] - q[0]); audio.setAmbience(ambience); let k = 0;
     const tick = () => {
       if (fly) { fly.frame(audio, dt); return; }
       const t = k++ * dt; let f = mode === 'play' ? play(t, dt, prog, seen, random) : frameOf({ prog, suction: 0, x: 500, y: 400, ...(frame && t < (frame.until || 1e9) ? frame : {}) });
       if (mode === 'cue' && k === 3) { if (event) f.events = [ev(event.type, event)]; if (act) audio[act[0]](...act.slice(1)); } if (act && act[2] && t >= act[2] && !seen.has('off')) { seen.add('off'); audio.hold(false); }
+      while (due.length && t >= due[0][0]) { const [, type, o] = due.shift(); f.events.push(ev(type, o)); }      // events: [[second, type, what], …]
+      for (const [from, to, o] of frames) if (t >= from && t < to) Object.assign(f, o);                             // frames: [[from, to, what the frame holds], …]
       audio.run(f, dt);
     };
     audio.resume(); for (let t = dt; t < seconds; t += dt) ctx.suspend(t).then(() => { tick(); ctx.resume(); });
@@ -119,6 +125,34 @@ add('office-scene-walking', { ...full, seconds: 14, script: [[3, { x: 240, y: 20
 add('office-rooms-swapped', { ...full, music: false, solo: ['vent', 'buzz', 'drone'], seconds: 12, script: [[4, { x: 800, y: 200 }], [8, here]], kept: { ...here, sweptRooms: [1], pots: [[2, 1], [3, 1]] } });      // clear, thick, clear: the bed alone, to look for clicks
 add('office-scene-last-piece', { ...full, seconds: 16, script: [[4, { sweptRooms: [0, 1, 2, 3, 4, 5, 6] }], [8, { pots: Array.from({ length: 15 }, (_, i) => [i, 1]) }]], kept: here });
 
+// The pyramid, level 6: the pulse and uranium. busy-*: sweeping a full load, everything on the move, 12 swallowed pieces a second and the music, with and without the pulse on top
+const P6 = { place: 6, seconds: 3 }, uranium = { organic: false, rare: true, litter: 4 };
+cue('pyramid-pulse', 'pulse', {}, P6); cue('pyramid-pulse-nothing-hit', 'pulse', { strength: 0 }, P6); cue('pyramid-pulse-ready', 'pulse-ready', {}, P6); cue('pyramid-pulse-bought', 'pulse-bought', {}, P6); cue('pyramid-uranium', 'banked', uranium, P6);
+cue('pyramid-piece-can', 'banked', { organic: false, litter: 1 }, P6); cue('pyramid-piece-paper', 'banked', {}, P6);
+const stream = Array.from({ length: 30 }, (_, i) => [1 + i / 12, 'banked', i % 10 === 5 ? uranium : { organic: i % 2 === 0 }]), busy = { place: 6, seconds: 5, music: true, ambience: true, prog: 0.6, frames: [[0.3, 4, { pushSpeed: 330, load: 1, walkSpeed: 220, movingPieces: 60, movingMix: [20, 15, 10, 10, 5] }]] };
+for (const seed of [5, 6, 7]) { add(`pyramid-busy-${seed}-no-pulse`, { ...busy, seed, events: stream }); add(`pyramid-busy-${seed}-pulse`, { ...busy, seed, events: [...stream, [2, 'pulse', {}]] }); add(`pyramid-busy-${seed}-pulse-and-flick`, { ...busy, seed, events: [...stream, [2, 'pulse', {}], [2, 'flick', {}], [2.05, 'room-clean', {}]] }); }
+add('pyramid-busy-5-ready', { ...busy, seed: 5, events: [...stream, [2, 'pulse-ready', {}]] });
+add('pyramid-scene', { place: 6, level: 6, mode: 'office', music: true, ambience: true, seconds: 25, kept: { lvl: { pulse: 1 }, x: 200, y: 200, yaw: 1 }, script: [[2, { pulse: 1 }]] });      // the real game and director: fired once, ready 20 s later
+
+// The gust, level 6: its moments alone; its stream steady, at power 2, with 40 pieces in the fan, and running out; the stream and the broom over the same time, to compare; then in the middle of the busy sweeping, at its loudest from 1 s on, and started again at the very moment the pulse goes off
+for (const name of ['start', 'dry', 'refused', 'full', 'bought']) cue(`gust-${name}`, `gust-${name}`, {}, P6);
+const blow = (name, o) => add(`gust-stream-${name}`, { place: 6, seconds: 5, frame: { gust: 1, ...o } }); blow('steady', {}); blow('power-2', { gustPower: 2 }); blow('hit-40', { gustHit: 40 }); blow('loudest', { gustPower: 2, gustHit: 40 }); blow('last-of-it', { gustEnd: 1 });
+add('gust-stream-running-out', { place: 6, seconds: 5, frames: [[0.5, 4, { gust: 1 }], ...Array.from({ length: 30 }, (_, i) => [4 + i / 60, 4 + (i + 1) / 60, { gust: 1, gustEnd: i / 30 }])] }); add('gust-stream-let-go', { place: 6, seconds: 3, frames: [[0.5, 2, { gust: 1 }]] }); add('gust-broom-alone', { place: 6, seconds: 5, frame: { pushSpeed: 330, load: 1 } });
+const gale = { ...busy, frames: [...busy.frames, [1, 3.9, { gust: 1, gustPower: 2, gustHit: 40 }]] }, puff = [2, 'gust-start', {}];
+for (const seed of [5, 6, 7]) { add(`gust-busy-${seed}-no-pulse`, { ...gale, seed, events: [...stream, puff] }); add(`gust-busy-${seed}-pulse`, { ...gale, seed, events: [...stream, [2, 'pulse', {}], puff] }); add(`gust-busy-${seed}-pulse-and-flick`, { ...gale, seed, events: [...stream, [2, 'pulse', {}], puff, [2, 'flick', {}], [2.05, 'room-clean', {}]] }); }
+for (const name of ['dry', 'refused', 'full', 'bought']) add(`gust-busy-5-${name}`, { ...busy, seed: 5, events: [...stream, [2, `gust-${name}`, {}]] });
+add('gust-scene', { place: 6, level: 6, mode: 'office', music: true, ambience: true, seconds: 24, kept: { lvl: { gust: 1, pulse: 1 }, x: 200, y: 200, yaw: 1 }, script: [[1, { gust: true }], [2, { pulse: 1 }], [6, { gust: false }], [19, { gustLeft: 0.2 }], [19.2, { gust: true }], [20, { gust: false }]] });      // the real game and director: held until it runs dry, full 12 s later, then asked for with too little air
+
+// Lockers and notice boards: alone, then in the middle of the same busy sweeping as above, then in the real game (level 7: a board and a locker in two rooms)
+cue('found-locker', 'locker-open', { kind: 1 }, P6); cue('found-locker-own', 'locker-open', { kind: 0 }, P6); cue('found-wrong-code', 'locker-wrong', {}, P6); for (const k of [0, 1, 2]) cue(`found-wheel-${k + 1}`, 'wheel-tick', { kind: k }, P6);
+cue('found-ivy-planted', 'ivy-planted', {}, P6); cue('found-note', 'note-clear', {}, P6); cue('found-note-far', 'note-clear', { strength: 0.35, pan: -0.6 }, P6); add('found-ivy-growing', { place: 6, frame: { ivyNear: 1 }, seconds: 20 });
+for (const seed of [5, 6, 7]) { add(`found-busy-${seed}-locker`, { ...busy, seed, events: [...stream, [2, 'locker-open', { kind: 1 }]] }); add(`found-busy-${seed}-locker-pulse`, { ...busy, seed, events: [...stream, [2, 'pulse', {}], [2, 'locker-open', { kind: 1 }]] }); add(`found-busy-${seed}-note`, { ...busy, seed, events: [...stream, [2, 'note-clear', {}]] }); }
+const floor7 = { place: 7, level: 7, mode: 'office', music: true, ambience: true }, clean7 = { poll: [0, 0, 0, 0] };
+add('found-scene', { ...floor7, seconds: 26, kept: { ...clean7, organic: 100, x: 700, y: 110, yaw: Math.PI }, script: [[2, { lockers: [0] }], [4, { x: 540, y: 1110, yaw: 0 }], [5, { ivy: [[0, 0]] }], [6, { ivy: [[0, 0.94]] }]] });
+add('found-scene-kept', { ...floor7, seconds: 8, kept: { ...clean7, lockers: [0, 1], ivy: [[0, 1], [1, 1]], x: 700, y: 110, yaw: Math.PI }, script: [] });      // as if loaded: nothing of theirs may be heard
+for (const place of [8, 9, 10]) { add(`floor-${place}-music`, { place, prog: 0.6, seconds: 60, music: true, mode: 'still' }); add(`floor-${place}-air`, { place, prog: 0.6, frame: { foul: 0.5 }, seconds: 30, ambience: true, mode: 'still' }); cue(`floor-${place}-arrived`, 'arrived', {}, { place, seconds: 4 }); }
+add('floor-6-music', { place: 6, prog: 0.6, seconds: 60, music: true, mode: 'still' });
+
 const pages = {}, table = []; let failed = 0;
 async function pageFor(level) {              // the sim is one level's for as long as its page lives
   if (pages[level]) return pages[level]; const page = pages[level] = await openPage(`${a.base}/src/audio/audition.html?level=${level}`, { width: 800, height: 600 });
@@ -130,7 +164,7 @@ try {
     if (a.only && !name.includes(a.only)) continue;
     const { wav, ...m } = await (await pageFor(o.level || 1)).evaluate(`window.__render(${JSON.stringify(o)})`, 180000); writeFileSync(join(out, `${name}.wav`), Buffer.from(wav, 'base64'));
     const wrong = []; if (m.bad) wrong.push('NaN'); if (m.clipped) wrong.push('clips'); if (m.rms < -75) wrong.push('silent'); if (Math.abs(m.dc) > 1e-3) wrong.push('DC'); if (m.checked && m.inKey < m.checked * 0.97) wrong.push('off key');
-    failed += wrong.length ? 1 : 0; table.push({ name, ...m }); console.log(name.padEnd(26), `peak ${m.peak}  rms ${m.rms}  loudest 0.4s ${m.loudest}  dc ${m.dc.toExponential(0)}  clipped ${m.clipped}  centroid ${m.centroid} Hz  >6k ${m.above6k}%  nodes ${m.peakNodes}  voices ${m.peakVoices}${m.checked ? `  in key ${m.inKey}/${m.checked}` : ''}${m.heard ? '\n    heard: ' + m.heard.join(', ') : ''}${wrong.length ? '  WRONG: ' + wrong.join(', ') : ''}`);
+    failed += wrong.length ? 1 : 0; table.push({ name, ...m }); console.log(name.padEnd(26), `peak ${m.peak}  into the ceiling ${m.into} (${m.bent} ms over its knee)  lasts ${m.lasts} s  rms ${m.rms}  loudest 0.4s ${m.loudest}  dc ${m.dc.toExponential(0)}  clipped ${m.clipped}  centroid ${m.centroid} Hz  >6k ${m.above6k}%  nodes ${m.peakNodes}  voices ${m.peakVoices}${m.checked ? `  in key ${m.inKey}/${m.checked}` : ''}${m.heard ? '\n    heard: ' + m.heard.join(', ') : ''}${wrong.length ? '  WRONG: ' + wrong.join(', ') : ''}`);
   }
   for (const page of Object.values(pages)) if (page.errors.length) { failed++; console.log('page errors:', page.errors); }
 } finally { for (const page of Object.values(pages)) await page.close(); }

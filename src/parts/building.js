@@ -5,16 +5,21 @@
 // Colours are in look.office and look.airMap (LEVEL_LOOK[5]).
 // The pyramid's floors (levels 6 and 7, plan kind 'grid') are drawn by the same shaders, with a stone floor, sandstone walls, the lift shaft
 // (_building_core.js: opaque 1), the oxygen unit on the wall (_building_charger.js: opaque 1, shadow 1, transparent 2), the pots the player puts
-// down (plants 3, shadow 3, none while there are none), the chutes in the walls (_building_slits.js: opaque 1, shadow 1, transparent 2), and rings where the carried collector would stand (transparent 2).
+// down (plants 3, shadow 3, none while there are none), the chutes in the walls (_building_slits.js: opaque 1, shadow 1, transparent 2), the supply closet's
+// door (_building_closet.js: opaque 1, shadow 1, transparent 1), the lockers and notice boards (_building_lockers.js: opaque 1, 2 once ivy is planted,
+// shadow 1, transparent 1), the windows (_building_windows.js: opaque 1, transparent 1), and rings where the carried collector would stand (transparent 2).
 import { building } from '../building.js';
 import { buildShell, buildCasters, lampList, MAT, STRIDE } from './_building_shell.js';
-import { buildGrid, gridCasters, gridLamps } from './_building_grid.js';
+import { buildGrid, gridCasters, gridLamps, lampGlsl } from './_building_grid.js';
 import { createCore, coreDoors } from './_building_core.js';
 import { createFittings } from './_building_fittings.js';
 import { createScreens } from './_building_screens.js';
 import { createPlants } from './_building_plants.js';
 import { createCharger, floorMark } from './_building_charger.js';
 import { createSlits, slitMark } from './_building_slits.js';
+import { createLockers } from './_building_lockers.js';
+import { createWindows, bakeDaylight, floorDay } from './_building_windows.js';
+import { createCloset, closetSign, ART as CLOSET } from './_building_closet.js';
 
 const ART = {
   shell: {                                 // cm
@@ -89,31 +94,34 @@ const OFFICE_AREA = 1830104;               // cm² of the office's rooms, for wh
 export function createBuilding(ctx) {
   const { gl, look, layout, kit } = ctx, B = building, g = kit.glsl, A = ART, C = look.office, K = layout.collector, { W, H } = layout.world, { clamp01, mix } = kit;
   if (!B) throw new Error('this level has no building');
-  const grid = B.kind === 'grid';
+  const grid = B.kind === 'grid', K0 = B.closet || null, own0 = B.zones.length;      // the supply closet; its number among the rooms in the map of the air, after the last
   const corridor = B.zones[0], c0 = corridor.y0 - B.wall, c1 = corridor.y1 + B.wall, exitY = (corridor.y0 + corridor.y1) / 2;
-  const lamps = (grid ? gridLamps : lampList)(B, A.shell), NL = lamps.length, levels = new Float32Array(NL).fill(1);
+  const lamps = (grid ? gridLamps : lampList)(B, A.shell), NL = lamps.length, burning = lamps.all || lamps, levels = new Float32Array(burning.length).fill(1), shown = new Float32Array(NL);      // burning: what the light is worked out from; shown: the brightness of those that hang there
   const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
   // ───────────── The map of the air ─────────────
   // Every texel belongs to the room whose wall is nearest; round a doorway the two sides mix. Lamp light: each room's lamps, evened out so
   // that a room with all lamps burning averages 1.
   const AW = Math.round(W / A.air.cell), AH = Math.round(H / A.air.cell), NT = AW * AH, map = new Float32Array(NT * 2);
-  const own = new Uint8Array(NT), other = new Uint8Array(NT), share = new Float32Array(NT), light = B.zones.map(() => new Float32Array(NT));
-  const byZone = B.zones.map((_, z) => lamps.map((l, i) => i).filter(i => lamps[i].zone === z)), reach = byZone.map(L => L.map(() => new Float32Array(NT)));
+  // The supply closet has clear air and a lamp of its own. At its doorway the clean air spills out, `leak`, as far as its doors are open.
+  const own = new Uint8Array(NT), other = new Uint8Array(NT), share = new Float32Array(NT), leak = K0 && new Float32Array(NT), places = K0 ? [...B.zones, K0] : B.zones, light = places.map(() => new Float32Array(NT));
+  const inCloset = (x, y) => !!K0 && x > (K0.x0 + K0.ex0) / 2 && x < (K0.x1 + K0.ex1) / 2 && y > (K0.y0 + K0.ey0) / 2 && y < (K0.y1 + K0.ey1) / 2;      // to the middle of its walls
+  const byZone = places.map((_, z) => burning.map((l, i) => i).filter(i => burning[i].zone === z)), reach = byZone.map(L => L.map(() => new Float32Array(NT)));
   const inZone = (x, y) => {              // nearest rectangle; walls are split down the middle
     let best = 0, d = 1e9; B.zones.forEach((Z, z) => { const e = Math.hypot(Math.max(Z.x0 - x, 0, x - Z.x1), Math.max(Z.y0 - y, 0, y - Z.y1)); if (e < d) { d = e; best = z; } }); return best;
   };
-  B.zones.forEach((Z, z) => {
+  places.forEach((Z, z) => {
     let sum = 0, n = 0; const L = byZone[z], R2 = 2 * A.air.lampSpread ** 2;
     for (let t = 0; t < NT; t++) {
       const x = (t % AW + 0.5) * W / AW, y = ((t / AW | 0) + 0.5) * H / AH, inside = x > Z.x0 && x < Z.x1 && y > Z.y0 && y < Z.y1; let s = 0;
-      L.forEach((i, k) => { s += reach[z][k][t] = Math.exp(-((x - lamps[i].x) ** 2 + (y - lamps[i].y) ** 2) / R2); }); if (inside) { sum += s; n++; }
+      L.forEach((i, k) => { s += reach[z][k][t] = Math.exp(-((x - burning[i].x) ** 2 + (y - burning[i].y) ** 2) / R2); }); if (inside) { sum += s; n++; }
     }
     for (const r of reach[z]) for (let t = 0; t < NT; t++) r[t] *= n / sum;
   });
   const doorways = B.doors.map(D => { const e = D.thick / 2 + 5, s = D.along === 'x' ? [0, e] : [e, 0]; return { ...D, a: inZone(D.x - s[0], D.y - s[1]), b: inZone(D.x + s[0], D.y + s[1]) }; });      // a, b: the rooms it joins
   for (let t = 0; t < NT; t++) {
-    const x = (t % AW + 0.5) * W / AW, y = ((t / AW | 0) + 0.5) * H / AH; own[t] = other[t] = inZone(x, y);
+    const x = (t % AW + 0.5) * W / AW, y = ((t / AW | 0) + 0.5) * H / AH; own[t] = other[t] = inCloset(x, y) ? own0 : inZone(x, y);
+    if (K0 && own[t] !== own0) { const D = K0.door, v = (D.x - x) * D.nx + (D.y - y) * D.ny, u = Math.abs((x - D.x) * D.ny - (y - D.y) * D.nx); if (v > 0) leak[t] = 1 - smooth(0, CLOSET.spill, Math.hypot(Math.max(0, u - D.half + 12), v)); }
     for (const D of doorways) {
       const [u, v] = D.along === 'x' ? [x - D.x, y - D.y] : [y - D.y, x - D.x], d = Math.hypot(Math.max(0, Math.abs(u) - D.half + 12), v), m = 0.5 * (1 - smooth(0, A.air.doorBlend, d));
       if (m > share[t] && (own[t] === D.a || own[t] === D.b)) { share[t] = m; other[t] = own[t] === D.a ? D.b : D.a; }
@@ -126,16 +134,18 @@ export function createBuilding(ctx) {
     if (q >= F.dead) v = mix(F.level[0], F.level[1], (seed * 3.3) % 1) * (1 - F.depth * smooth(F.dip[0], F.dip[1], noise(time * F.rate + seed * 531)));
     return mix(v * (1 - F.buzz * noise(time * F.buzzRate + seed * 77)), 1, air * air * (3 - 2 * air));
   }
-  const airs = new Float32Array(B.zones.length).fill(-1);
+  const airs = new Float32Array(places.length).fill(-1); let ajar = -1, bright = -1; if (K0) airs[own0] = 1;
   function breathe(view) {
     const rooms = view.building.rooms; let changed = false;
+    if (K0) { const o = view.building.closet.open, b = mix(CLOSET.light.foul, CLOSET.light.clear, clamp01(view.prog)); if (o !== ajar || Math.abs(b - bright) > 1e-3) { ajar = o; bright = b; changed = true; } }
     for (let z = 0; z < rooms.length; z++) if (Math.abs(rooms[z].air - airs[z]) > 1e-4) { airs[z] = rooms[z].air; changed = true; }
-    for (let i = 0; i < NL; i++) { const l = lampLevel(lamps[i].seed, view.time, clamp01(airs[lamps[i].zone])); if (Math.abs(l - levels[i]) > 1e-3) { levels[i] = l; changed = true; } }
+    for (let i = 0; i < burning.length; i++) { const l = lampLevel(burning[i].seed, view.time, clamp01(airs[burning[i].zone])); if (Math.abs(l - levels[i]) > 1e-3) { levels[i] = l; changed = true; } }
     if (!changed) return;
     const k = A.air.lampDepth;
     for (let z = 0; z < light.length; z++) { const out = light[z], L = byZone[z]; out.fill(1 - k); for (let j = 0; j < L.length; j++) { const r = reach[z][j], v = levels[L[j]] * k; for (let t = 0; t < NT; t++) out[t] += r[t] * v; }
-      const mean = L.reduce((s, i) => s + levels[i], 0) / L.length, dim = (1 - k) * (1 - mean); for (let t = 0; t < NT; t++) out[t] -= dim; }      // the even part dims with the room's lamps too
-    for (let t = 0; t < NT; t++) { const a = own[t], b = other[t], m = share[t]; map[t * 2] = 1 - (airs[a] + (airs[b] - airs[a]) * m); map[t * 2 + 1] = light[a][t] + (light[b][t] - light[a][t]) * m; }
+      const mean = L.reduce((s, i) => s + levels[i], 0) / L.length, dim = (1 - k) * (1 - mean); for (let t = 0; t < NT; t++) out[t] -= dim; if (z === own0) for (let t = 0; t < NT; t++) out[t] *= bright; }      // the even part dims with the room's lamps too
+    for (let t = 0; t < NT; t++) { const a = own[t], b = other[t], m = share[t]; map[t * 2] = 1 - (airs[a] + (airs[b] - airs[a]) * m); map[t * 2 + 1] = light[a][t] + (light[b][t] - light[a][t]) * m;
+      if (K0 && leak[t] > 0) { const m1 = leak[t] * ajar; map[t * 2] *= 1 - m1; map[t * 2 + 1] += (light[own0][t] - map[t * 2 + 1]) * m1; } }
     kit.setAir(AW, AH, map);
   }
 
@@ -150,7 +160,7 @@ export function createBuilding(ctx) {
   gl.bindTexture(gl.TEXTURE_2D, occTex); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG8, OW, OH, 0, gl.RG, gl.UNSIGNED_BYTE, dark);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
 
-  let plants = null, charger = null, slits = null, fittings = null, screens = null, boards = null;      // boards: over each of the lift's doors, see below       // the pyramid's are made in the first update: how many pots there can be is only known there
+  let plants = null, charger = null, slits = null, fittings = null, screens = null, closet = null, lockers = null, boards = null;      // boards: over each of the lift's doors, see below       // the pyramid's are made in the first update: how many pots there can be is only known there
   // The pyramid's pots come and go: their darkness on the floor is worked out again when one does
   function darken(pots) {
     const far = A.pot.foot + 40, cx = W / OW, cy = H / OH; for (let t = 1; t < dark.length; t += 2) dark[t] = 255;
@@ -165,7 +175,11 @@ export function createBuilding(ctx) {
 
   // ───────────── GLSL shared by floor and shell ─────────────
   const D = C.day, pair = p => `mix(${g(p.polluted)}, ${g(p.restored)}, uProg)`;
-  const OPEN = `
+  const NEAR = K0 ? `// 1 in the supply closet, to the middle of its walls; the way from p to its outside
+float inCloset(vec2 p){ vec2 d = abs(p - ${g([(K0.x0 + K0.ex0 + K0.x1 + K0.ex1) / 4, (K0.y0 + K0.ey0 + K0.y1 + K0.ey1) / 4])}) - ${g([(K0.x1 + K0.ex1 - K0.x0 - K0.ex0) / 4, (K0.y1 + K0.ey1 - K0.y0 - K0.ey0) / 4])}; return step(max(d.x, d.y), 0.0); }
+float toCloset(vec2 p){ return length(max(abs(p - ${g([(K0.ex0 + K0.ex1) / 2, (K0.ey0 + K0.ey1) / 2])}) - ${g([(K0.ex1 - K0.ex0) / 2, (K0.ey1 - K0.ey0) / 2])}, 0.0)); }
+` : '';
+  const OPEN = NEAR + `
 uniform sampler2D uOcc;
 float open(vec2 p, float amount){ return mix(1.0, textureLod(uOcc, p/${g([W, H])}, 0.0).r, amount); }
 `, COMMON = OPEN + (grid ? 'vec3 dayLight(){ return vec3(0.0); }\nvec3 daylight(vec2 p){ return vec3(0.0); }\nvec3 outside(vec3 r){ return vec3(0.0); }\n' : `vec3 dayLight(){ return ${pair(D.horizon)}*${pair(D.wash)}; }
@@ -201,20 +215,22 @@ vec3 outside(vec3 r){
   const floorMesh = kit.mesh({ attributes: [{ loc: 0, size: 3, buffer: floorBuf }], index: new Uint16Array(fi) });
   const F = A.floor, LC = look.collector, lampRow = lamps.filter(l => l.zone === 0), pitch = A.shell.corridorPitch;
   // What the floor is made of: sets c, the colour, and extra, the lamps mirrored in it
-  const ST = A.stone, room = grid && B.zones[0].x1 - B.zones[0].x0, lamp0 = [Math.abs(lamps[0].x - (B.zones[0].x0 + B.zones[0].x1) / 2), Math.abs(lamps[0].y - (B.zones[0].y0 + B.zones[0].y1) / 2)];
+  const closetLamp = lamps.find(l => l.zone === own0), ST = A.stone, mirrored = grid ? lampGlsl(kit, B, A.shell, lamps) : '', NW = grid && B.windows ? B.windows.length : 0;
   const SURFACE = grid ? `
   bool hall = false; vec3 c, extra = vec3(0.0);
-  vec2 cell = floor(vP/${g(room + B.wall)}), q = vP - cell*${g(room + B.wall)}; bool sill = max(q.x, q.y) > ${g(room)};
-  if (sill) { vec2 e = vec2(min(q.x > ${g(room)} ? q.x - ${g(room)} : 1e3, q.y > ${g(room)} ? q.y - ${g(room)} : 1e3)); e.y = ${g(B.wall)} - e.x; c = ${g(C.sill || C.strip)}*(0.88 + 0.16*big + 0.08*mid)*mix(0.7, 1.0, smoothstep(${g(ST.joint)}, ${g(ST.joint)} + px, min(e.x, e.y))); }      // one slab in a doorway
+  ivec2 cr = roomCell(vP); vec2 cell = vec2(cr), q = vP - vec2(COL[cr.x].x, ROW[cr.y].x), size = vec2(COL[cr.x].y, ROW[cr.y].y); bool sill = q.x > size.x || q.y > size.y;
+  if (sill) { vec2 e = vec2(min(q.x > size.x ? q.x - size.x : 1e3, q.y > size.y ? q.y - size.y : 1e3)); e.y = ${g(B.wall)} - e.x; c = ${g(C.sill || C.strip)}*(0.88 + 0.16*big + 0.08*mid)*mix(0.7, 1.0, smoothstep(${g(ST.joint)}, ${g(ST.joint)} + px, min(e.x, e.y))); }      // one slab in a doorway
   else {
     vec2 id = floor(q/${g(ST.tile)}), t = fract(q/${g(ST.tile)}), e = min(t, 1.0 - t)*${g(ST.tile)}; float h = hash21(id + cell*17.0);
     c = mix(${g((C.slab || C.carpet)[0])}, ${g((C.slab || C.carpet)[1])}, mix(0.5, h, ${g(ST.tone)}));
     vec2 w = vP + h*300.0; float cloud = vnoise(w/vec2(34.0, 13.0) + 1.5*vnoise(w/19.0)); c *= 1.0 + ${g(ST.vein)}*(cloud - 0.5)*2.0 + 0.10*(fine - 0.5)*(1.0 - smoothstep(1.0, 4.0, px));
     float joint = smoothstep(${g(ST.joint)} - 0.5*px, ${g(ST.joint)} + 0.5*px, min(e.x, e.y)); c = mix(mix(c, ${g(C.grout || C.strip)}, min(1.0, ${g(ST.joint * 2)}/px)), c, joint);
-    vec3 r = reflect(-v, n); vec2 up = vP + r.xy/max(r.z, 0.02)*${g(B.height)}, m0 = cell*${g(room + B.wall)} + ${g(room / 2)};        // where the mirrored ray meets the ceiling
-    float b = ${g(ST.blur)}*(1.0 + 0.6*cloud); vec2 l = abs(abs(up - m0) - ${g(lamp0)}) - ${g([A.shell.tile, A.shell.tile / 2])};
-    float m = (1.0 - smoothstep(-b, b, l.x))*(1.0 - smoothstep(-b, b, l.y)), f = 0.12 + 0.88*pow(1.0 - clamp(v.z, 0.0, 1.0), 4.0);
+    vec3 r = reflect(-v, n); vec2 up = vP + r.xy/max(r.z, 0.02)*${g(B.height)};        // where the mirrored ray meets the ceiling
+    float b = ${g(ST.blur)}*(1.0 + 0.6*cloud);
+    float m = lampsAt(up, cr, b), f = 0.12 + 0.88*pow(1.0 - clamp(v.z, 0.0, 1.0), 4.0);
     ${B.core ? `vec2 along = up - vP, mc = ${g([B.core.x, B.core.y])} - vP; m *= smoothstep(${g(B.core.r - 6)}, ${g(B.core.r + 6)}, length(mc - along*clamp(dot(mc, along)/max(dot(along, along), 1e-3), 0.0, 1.0)));      // the shaft in between` : ''}
+    ${lamps.lost && lamps.lost.length ? `{ vec2 h = ${g([A.shell.tile * 1.5, A.shell.tile])}, d; ${lamps.lost.map(o => `d = abs(up - ${g([o.x, o.y])})/h; m *= step(1.0, max(d.x, d.y));`).join(' ')} }      // no lamp where the supply closet stands` : ''}
+    ${K0 ? `if (inCloset(vP) > 0.5) { vec2 k = abs(up - ${g([closetLamp.x, closetLamp.y])}) - ${g([A.shell.tile, A.shell.tile / 2])}; m = (1.0 - smoothstep(-b, b, k.x))*(1.0 - smoothstep(-b, b, k.y)); c = mix(c, ${g(CLOSET.paint.floor)}*(0.94 + 0.12*h + 0.06*(cloud - 0.5)), ${g(CLOSET.paint.floorShare)}*joint)*${g(CLOSET.tint)}; }` : ''}
     extra = mix(${g(C.lampClear)}, ${g(C.lampFoul)}*0.5, haze)*(m*f*${g(ST.gloss)}*joint*(0.8 + 0.4*h)*(1.0 - 0.6*haze));
   }` : `  bool hall = vP.y > ${g(c0)} && vP.y < ${g(c1)}; vec3 c, extra = vec3(0.0);
   if (hall) {
@@ -238,19 +254,19 @@ vec3 outside(vec3 r){
   // Light from the open lift, one patch before each door
   const POOL = core ? core.doors.map(a => `{ vec2 d = vP - ${g([B.core.x, B.core.y])}; float f = dot(d, ${g([Math.cos(a), Math.sin(a)])}) - ${g(B.core.r)}, s = abs(dot(d, ${g([-Math.sin(a), Math.cos(a)])})), h = ${g(A.shell.core.gap / 2)} + ${g(ST.pool.spread)}*f, k = ${g(ST.pool.soft)}*(0.35 + max(f, 0.0)*0.02);
     if (f > -8.0) pool += (1.0 - smoothstep(h - k, h + k, s))*pow(1.0 - clamp(f/${g(ST.pool.reach)}, 0.0, 1.0), 1.4); }`).join('\n  ') : '';
-  const MARK = grid ? floorMark(kit) : { uniforms: '', paint: '' }, NS = grid && B.slits ? B.slits.length : 0;
+  const MARK = grid ? floorMark(kit, K0) : { uniforms: '', paint: '' }, NS = grid && B.slits ? B.slits.length : 0;
   if (NS) { const m = slitMark(kit, NS); MARK.uniforms += m.uniforms; MARK.paint += m.paint; }
   const floor = kit.program('office floor', `
 layout(location=0) in vec3 aPos; out vec2 vP; uniform vec4 uCol;      // unit direction; 0 at the hole, else cm from its middle
 void main(){ vP = uCol.xy + aPos.xy*(aPos.z > 0.0 ? aPos.z : uCol.z); gl_Position = uVP*vec4(vP, 0.0, 1.0); }`, COMMON + `
 in vec2 vP; out vec4 o; uniform vec4 uCol;                             // collector x, y, hole radius, reach (below 0: there is no collector here)
-${core ? 'uniform float uLift;\n' : ''}${MARK.uniforms}void main(){
+${core ? 'uniform float uLift;\n' : ''}${MARK.uniforms}${mirrored}${NW ? floorDay(kit, look, layout.world) : ''}void main(){
   vec3 wp = vec3(vP, 0.0), n = vec3(0.0, 0.0, 1.0), toEye = uEye - wp, v = normalize(toEye); float dist = length(toEye), haze = airAt(vP).r;
   float px = max(length(dFdx(vP)), length(dFdy(vP))), sh = sunShadow(wp, n), big = vnoise(vP/${g(F.stainScale)}), mid = vnoise(vP/21.0 + 7.0), fine = vnoise(vP/3.1);
 ${SURFACE}
   float st = smoothstep(0.52, 0.80, big*0.65 + mid*0.35 + 0.10*(fine - 0.5)); c = mix(c, ${g(C.stain)}, st*${g(F.stain)}*haze*(hall ? 0.7 : 1.0));
   c *= 1.0 - 0.14*haze*mid;
-${STRIP}  float ao = open(vP, ${g(O.floor)})*textureLod(uOcc, vP/${g([W, H])}, 0.0).g; vec3 col = (shade(c, n, sh) + c*daylight(vP))*ao + extra;
+${STRIP}  float ao = open(vP, ${g(O.floor)})*textureLod(uOcc, vP/${g([W, H])}, 0.0).g; vec3 col = (shade(c, n, sh) + c*daylight(vP)${NW ? ' + c*windowLight(vP, haze)' : ''})*ao + extra;
 ${core ? `  if (uLift > 0.0 && distance(vP, ${g([B.core.x, B.core.y])}) < ${g(B.core.r + ST.pool.reach * 1.5)}) { float pool = 0.0;
   ${POOL}
   col += c*${g(C.lift.pool)}*(${g(C.lift.poolGain)}*pool*uLift); }
@@ -299,7 +315,7 @@ void main(){
   if (vM == ${MAT.LAMP}) {
     vec2 q = abs(vL); float tubes = 0.86 + 0.14*cos(vL.y*9.4248), edge = smoothstep(1.02, 0.86, max(q.x, q.y)), ends = mix(1.0, 0.72 + 0.28*smoothstep(1.0, 0.7, q.x), vLamp.y);
     float prism = 1.0 - 0.10*smoothstep(0.35, 0.5, max(abs(fract(vL.x*10.0) - 0.5), abs(fract(vL.y*5.0) - 0.5)))*(1.0 - smoothstep(0.1, 0.4, fwidth(vL.x)*10.0));
-    vec3 glow = mix(${g(C.lampClear)}*${g(C.lampClearGain)}, ${g(C.lampFoul)}*${g(C.lampFoulGain)}, vLamp.y);
+    vec3 glow = mix(${g(C.lampClear)}*${g(C.lampClearGain)}, ${g(C.lampFoul)}*${g(C.lampFoulGain)}, vLamp.y);${K0 ? ` glow *= mix(vec3(1.0), ${g(CLOSET.tint)}, inCloset(vW.xy));` : ''}
     o = vec4(applyHaze(glow*(vLamp.x*tubes*ends*prism*(0.75 + 0.25*edge)), vW), 1.0); return;
   }
   vec2 face = abs(n.x) > 0.5 ? vW.yz : abs(n.y) > 0.5 ? vW.xz : vW.xy; float px = max(length(dFdx(face)), length(dFdy(face))), ao = 1.0, spec = 0.0;
@@ -308,7 +324,8 @@ void main(){
     ${grid ? `float row = floor(vW.z/${g(SS.course)}), sx = face.x/${g(SS.block)} + 0.5*mod(row, 2.0), id = hash21(vec2(floor(sx), row) + n.xy*3.0);                   // courses of sandstone blocks
     float layer = vnoise(vec2(face.x/70.0 + id*9.0, vW.z/5.0 + 1.6*vnoise(face/37.0) + id*40.0)), grit = vnoise(face/1.3)*(1.0 - smoothstep(0.5, 1.8, px));
     c = mix(${g(C.wall)}, ${g(C.wallBand || C.wall)}, ${g(SS.band)}*smoothstep(0.35, 0.9, layer))*(0.96 + 0.06*id + 0.05*(grit - 0.5));
-    vec2 e = vec2(abs(fract(sx + 0.5) - 0.5)*${g(SS.block)}, abs(fract(vW.z/${g(SS.course)} + 0.5) - 0.5)*${g(SS.course)}); c *= mix(1.0, mix(${g(SS.line)}, 1.0, smoothstep(${g(SS.joint)} - 0.5*px, ${g(SS.joint)} + 0.5*px, min(e.x, e.y))), min(1.0, ${g(SS.joint * 2)}/px));`
+    vec2 e = vec2(abs(fract(sx + 0.5) - 0.5)*${g(SS.block)}, abs(fract(vW.z/${g(SS.course)} + 0.5) - 0.5)*${g(SS.course)}); c *= mix(1.0, mix(${g(SS.line)}, 1.0, smoothstep(${g(SS.joint)} - 0.5*px, ${g(SS.joint)} + 0.5*px, min(e.x, e.y))), min(1.0, ${g(SS.joint * 2)}/px));${K0 ? `
+    c = mix(c, ${g(CLOSET.paint.color)}*(0.97 + 0.03*id + 0.05*(vnoise(face/vec2(9.0, 30.0)) - 0.5))*mix(0.93, 1.0, smoothstep(0.0, ${g(SS.joint * 2)} + px, min(e.x, e.y))), ${g(CLOSET.paint.wall)}*inCloset(room));` : ''}`
     : `c = ${g(C.wall)}*(1.0 + ${g(WL.roller)}*(vnoise(face/vec2(9.0, 30.0)) + 0.6*vnoise(face/1.7)*(1.0 - smoothstep(0.6, 2.0, px)) - 0.8));`}
     float z = vW.z, soft = vnoise(face/vec2(38.0, 26.0)), streak = vnoise(vec2(face.x/6.0, z/90.0));
     float g0 = exp(-max(z - 8.0, 0.0)/${g(WL.grimeTop)})*(0.55 + 0.75*soft) + 0.14*smoothstep(0.5, 0.95, streak)*smoothstep(0.35, 0.8, soft) + 0.22*smoothstep(${g(B.height - 70)}, ${g(B.height)}, z)*soft;
@@ -333,10 +350,12 @@ void main(){
   else if (vM == ${MAT.DOOR}) { c = ${g(C.doorMetal)}*(0.92 + 0.16*vnoise(face/8.0)); spec = 0.25; }
   else if (vM == ${MAT.SILL}) { c = ${g(C.metal)}*0.95; spec = 0.2; }
   else { c = ${g(C.metal)}*(1.0 - 0.18*haze); spec = 0.15; }
-  float ndl = dot(n, uSunDir), sh = ndl > 0.0 ? sunShadow(vW, n) : 0.0; vec3 r = reflect(-v, n);
+${K0 ? `  c *= mix(vec3(1.0), ${g(CLOSET.tint)}, inCloset(room));
+` : ''}  float ndl = dot(n, uSunDir), sh = ndl > 0.0 ? sunShadow(vW, n) : 0.0; vec3 r = reflect(-v, n);
   vec3 col = (shade(c, n, sh) + c*daylight(vW.xy)*(n.z < -0.5 ? 0.6 : 0.45))*ao + spec*uZenith*(0.15 + 0.85*pow(1.0 - clamp(dot(n, v), 0.0, 1.0), 4.0))*smoothstep(-0.2, 0.8, r.z);
   o = vec4(vM == ${MAT.DOOR} && vW.x < -1.0 ? applyHaze(col + c*dayLight(), vW) : applyFog(col, vW), 1.0);
 }`);
+  const windows = NW ? createWindows(ctx, B, A.shell, mirrored) : null, dayTex = NW ? bakeDaylight(gl, B, layout.world) : null;
   const casters = grid ? gridCasters(B, A.shell, A.casterHeight, A.casterInset) : buildCasters(B, A.casterHeight, A.casterInset), castMesh = kit.mesh({ attributes: [{ loc: 0, size: 3, data: casters.vertices }], index: casters.index });
   const cast = kit.program('office walls depth', 'layout(location=0) in vec3 aPos; void main(){ gl_Position = uSunVP*vec4(aPos, 1.0); }', 'void main(){}');
   if (B.pots.length) plants = createPlants(ctx, B, A);
@@ -373,11 +392,11 @@ void main(){
   float haze = airAt(p.xy).r, d = distance(p, uEye), a = ${g(WI.alpha)}*smoothstep(iB.w*0.8, iB.w*0.8 + 0.2, haze)*smoothstep(${g(WI.near[0])}, ${g(WI.near[1])}, d);
   vQ = aPos; vC = vec4(iB.xyz*40.0, a); vR = iC;
   vW = p + (uCamRight*aPos.x + uCamUp*aPos.y*${g(WI.squash)})*iA.w; gl_Position = a < 0.004 ? vec4(2.0, 2.0, 2.0, 1.0) : uVP*vec4(vW, 1.0);
-}`, `in vec2 vQ; in vec3 vW; flat in vec4 vC; flat in vec4 vR; out vec4 o;
+}`, NEAR + `in vec2 vQ; in vec3 vW; flat in vec4 vC; flat in vec4 vR; out vec4 o;
 void main(){
   float r = length(vQ); if (r > 1.0) discard;
   vec2 q = vQ*1.7 + vC.xy + uTime*vec2(0.05, -0.03); float n = vnoise(q + 1.3*vnoise(q*0.8 + vC.z)), m = vnoise(q*2.6 + 5.0);
-  vec3 lo = vW - vec3(vR.xy, 0.0), hi = vec3(vR.zw, ${g(B.height)}) - vW; vec3 e = min(lo, hi); float edge = smoothstep(0.0, ${g(WI.edge)}, ${B.core ? `min(length(vW.xy - ${g([B.core.x, B.core.y])}) - ${g(B.core.r)}, ` : ''}min(e.x, min(e.y, e.z))${B.core ? ')' : ''});      // gone before it meets a wall
+  vec3 lo = vW - vec3(vR.xy, 0.0), hi = vec3(vR.zw, ${g(B.height)}) - vW; vec3 e = min(lo, hi); float edge = smoothstep(0.0, ${g(WI.edge)}, ${B.core ? `min(length(vW.xy - ${g([B.core.x, B.core.y])}) - ${g(B.core.r)}, ` : ''}${K0 ? 'min(toCloset(vW.xy), ' : ''}min(e.x, min(e.y, e.z))${K0 ? ')' : ''}${B.core ? ')' : ''});      // gone before it meets a wall
   float a = vC.a*(1.0 - r*r)*(1.0 - r*r)*smoothstep(0.25, 0.8, 0.7*n + 0.3*m)*2.0*edge; if (a < 0.002) discard;
   o = vec4(mix(${g(look.airMap.color)}, ${g(C.fume)}, 0.25), a*(1.0 - 0.7*fogAmount(vW)));
 }`);
@@ -412,35 +431,38 @@ void main(){ float r = length(vH.xy), a = uFill > 0.5 ? ${g(Q.fill)}*(0.35 + 0.6
       if (grid && view.building.shelves.length) {      // the pyramid's furniture on the walls, and what its screens say
         // boards: one over each of the lift's doors, a flat panel standing off the drum: { x, y, nx, ny, z, w, h }, (x, y) on its back, (nx, ny) out of the drum
         boards ??= B.core ? coreDoors(B, A.shell).map(a => ({ x: B.core.x + Math.cos(a) * (B.core.r + 1), y: B.core.y + Math.sin(a) * (B.core.r + 1), nx: Math.cos(a), ny: Math.sin(a), ...view.building.fit.board })) : [];
-        fittings ??= createFittings(ctx, view.building, boards); screens ??= createScreens(ctx, view.building, boards);
+        fittings ??= createFittings(ctx, view.building, boards); screens ??= createScreens(ctx, view.building, boards, view.building.closet ? [closetSign(view.building.closet, A.shell)] : []);
         fittings.update(view, dt); screens.update(view, dt);
       }
-      if (core) core.update(view, dt); ghost = view.ghost;
+      if (grid && view.building.lockers.length + view.building.boards.length) { lockers ??= createLockers(ctx, view); lockers.update(view, dt); }
+      if (view.building.closet) { closet ??= createCloset(ctx, view.building.closet, A.shell, A.casterHeight); closet.update(view); }
+      if (windows) windows.update(view); if (core) core.update(view, dt); ghost = view.ghost;
       const at = view.collector; carried = at.carried; place = at.place; reachMachine = at.offset; machineR = at.machine.r;
       if (at.x !== floorAt[0] || at.y !== floorAt[1]) { floorAt[0] = at.x; floorAt[1] = at.y; gl.bindBuffer(gl.ARRAY_BUFFER, floorBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, fan(at.x, at.y)); }
     },
-    drawShadow() { gl.useProgram(cast.p); castMesh.draw(); if (plants) plants.drawShadow(); if (charger) charger.drawShadow(); if (slits) slits.drawShadow(); if (fittings) fittings.drawShadow(); },
+    drawShadow() { gl.useProgram(cast.p); castMesh.draw(); if (plants) plants.drawShadow(); if (charger) charger.drawShadow(); if (slits) slits.drawShadow(); if (fittings) fittings.drawShadow(); if (closet) closet.drawShadow(); if (lockers) lockers.drawShadow(); },
     drawOpaque(frame) {
-      if (plants) plants.drawOpaque(); if (charger) charger.drawOpaque(); if (slits) slits.drawOpaque(); if (fittings) fittings.drawOpaque(frame); if (screens) screens.drawOpaque(frame);
+      if (plants) plants.drawOpaque(); if (charger) charger.drawOpaque(); if (slits) slits.drawOpaque(); if (fittings) fittings.drawOpaque(frame); if (screens) screens.drawOpaque(frame); if (closet) closet.drawOpaque(); if (lockers) lockers.drawOpaque();
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, occTex);
-      gl.useProgram(shell.p); gl.uniform1i(shell.u.uOcc, 0); gl.uniform1fv(shell.u.uLamp, levels);
+      gl.useProgram(shell.p); gl.uniform1i(shell.u.uOcc, 0); lamps.forEach((l, i) => { shown[i] = levels[l.at ?? i]; }); gl.uniform1fv(shell.u.uLamp, shown);
       shellMesh.range(0, frame.eye[2] > B.height ? S.low : all);
-      if (core) core.draw();
-      gl.useProgram(floor.p); gl.uniform1i(floor.u.uOcc, 0); if (core) gl.uniform1f(floor.u.uLift, core.open);
-      if (charger) { gl.uniform4fv(floor.u.uAirUnit, charger.unit); gl.uniform1f(floor.u.uAirReach, charger.reach); }
+      if (core) core.draw(); if (windows) windows.drawOpaque();
+      gl.useProgram(floor.p); gl.uniform1i(floor.u.uOcc, 0); if (dayTex) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, dayTex); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(floor.u.uDay, 1); } if (core) gl.uniform1f(floor.u.uLift, core.open);
+      if (charger && !K0) { gl.uniform4fv(floor.u.uAirUnit, charger.unit); gl.uniform1f(floor.u.uAirReach, charger.reach); }
       if (slits) { gl.uniform4fv(floor.u.uSlit, slits.unit); gl.uniform1fv(floor.u.uSlitOpen, slits.lift); gl.uniform1f(floor.u.uSlitReach, slits.reach); }
       const c = frame.view.col; gl.uniform4f(floor.u.uCol, c.x, c.y, carried ? 0 : c.intakeR, carried ? -1 : c.suctionR); floorMesh.draw();
     },
     drawTransparent() {
       const q = kit.quality.motes; let haze = 0; for (const a of airs) haze = Math.max(haze, 1 - a);
-      if (charger) charger.drawTransparent(); if (slits) slits.drawTransparent(); if (screens) screens.drawTransparent();
+      if (windows) windows.drawTransparent();      // first: what drifts in the room drifts before the glass
+      if (lockers) lockers.drawTransparent(); if (closet) closet.drawTransparent(); if (charger) charger.drawTransparent(); if (slits) slits.drawTransparent(); if (screens) screens.drawTransparent();
       if (haze > 0.01) { gl.useProgram(wisp.p); wisps.mesh.draw(Math.round(wisps.count * q)); }
       gl.useProgram(speck.p); specks.mesh.draw(Math.round(specks.count * q));
       if (ghost) { gl.useProgram(ring.p); gl.uniform3f(ring.u.uAt, ghost.x, ghost.y, ghost.ok ? 1 : 0); bandMesh.draw(); }
       if (place && mark) drawPlace();
     },
     dispose() {
-      if (fittings) fittings.dispose(); if (screens) screens.dispose(); if (plants) plants.dispose(); if (charger) charger.dispose(); if (slits) slits.dispose(); if (core) core.dispose(); if (mark) gl.deleteProgram(mark.p); for (const m of [floorMesh, shellMesh, castMesh, specks.mesh, wisps.mesh, bandMesh]) m.dispose(); for (const b of [sb, floorBuf, specks.b, wisps.b]) gl.deleteBuffer(b);
+      if (windows) { windows.dispose(); gl.deleteTexture(dayTex); } if (fittings) fittings.dispose(); if (screens) screens.dispose(); if (closet) closet.dispose(); if (lockers) lockers.dispose(); if (plants) plants.dispose(); if (charger) charger.dispose(); if (slits) slits.dispose(); if (core) core.dispose(); if (mark) gl.deleteProgram(mark.p); for (const m of [floorMesh, shellMesh, castMesh, specks.mesh, wisps.mesh, bandMesh]) m.dispose(); for (const b of [sb, floorBuf, specks.b, wisps.b]) gl.deleteBuffer(b);
       gl.deleteTexture(occTex); for (const p of [floor, shell, cast, speck, wisp, ring]) gl.deleteProgram(p.p);
     },
   };

@@ -39,6 +39,12 @@ test('being moved by the game is not walking', () => {
 test('flick: at the peak by 120 ms, gone 250 ms later', () => {
   assert.equal(flickEnvelope(0), 0); assert.equal(flickEnvelope(0.12), 1); assert.ok(flickEnvelope(0.25) > 0.2); assert.equal(flickEnvelope(0.371), 0); assert.equal(flickEnvelope(Infinity), 0);
 });
+test('the gust: the view widens and trembles a little while it blows, by how hard, and is still again after', () => {
+  const v = world(), feel = createCamFeel({ reduced: () => false }), G = FEEL.gust; v.gust = { vis: 1, power: 2 }; v.time = 0; let fov = 0, shake = 0;
+  for (let i = 0; i < 120; i++) { v.time += DT; const o = feel.offsets(v, DT); fov = Math.max(fov, o.fov); shake = Math.max(shake, Math.abs(o.pitch)); assert.ok(Math.abs(o.roll) <= G.shake * RAD * 2 * 0.6 + 1e-9); }
+  assert.equal(fov, G.fov); assert.ok(shake > G.shake * RAD && shake <= G.shake * RAD * 2 + 1e-9, `${shake}`);
+  v.gust.vis = 0; v.time += DT; assert.ok(zero(feel.offsets(v, DT)));
+});
 test('off under reduced motion and at amount 0: the camera comes back untouched', () => {
   for (const o of [{ reduced: () => true }, { reduced: () => false, feel: { ...FEEL, amount: 0 } }]) {
     const v = world(), feel = createCamFeel(o);

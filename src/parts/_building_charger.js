@@ -33,13 +33,25 @@ const ART = {
   gloss: { paint: 0.35, cylinder: 0.8, metal: 1.0, power: 40 },                    // strength of the lamps' highlight; its narrowness
   wear: 0.16,                                                                      // grime on the paint
   contact: { reach: 11, dark: 0.42, off: 0.35 },                                   // soft darkness on the wall round it: cm; at its edge; cm off the wall
-  mark: { color: srgb(0.92, 0.70, 0.10), width: 4, dash: 24, share: 0.62, wear: [0.34, 0.52], opacity: 0.85 },       // the half-ring: line and dash + gap, cm; dash's share of that; noise range over which paint is gone
+  mark: { color: srgb(0.92, 0.70, 0.10), width: 4, dash: 24, share: 0.62, wear: [0.34, 0.52], opacity: 0.85, inset: 13 },       // the half-ring (in a closet: the border of its floor; inset: that far from the walls): line and dash + gap, cm; dash's share of that; noise range over which paint is gone
 };
 const TAU = Math.PI * 2, STRIDE = 9, M = { PAINT: 0, FRAME: 1, INSIDE: 2, METAL: 3, CYL: 4, CAP: 5, HOSE: 6, GRIP: 7, DIAL: 8, BAR: 9, SIGN: 10 };
 
 // GLSL for the floor's shader. uAirUnit: x, y and the way it faces; uAirReach: radius of the ring. Expects vP, px, mid, fine, n, sh, ao, col.
-export function floorMark({ glsl: g }) {
+// Where the unit hangs in a supply closet the tank fills anywhere inside it: then the same paint goes round the closet's floor instead.
+export function floorMark({ glsl: g }, closet) {
   const K = ART.mark;
+  if (closet) {
+    const hx = (closet.x1 - closet.x0) / 2 - K.inset, hy = (closet.y1 - closet.y0) / 2 - K.inset, n = [hx, hy].map(h => Math.max(2, Math.round(2 * h / K.dash)));      // whole dashes from corner to corner, one bent round each
+    return { uniforms: '', paint: `  // the dashed border of the supply closet's floor
+  { vec2 q = vP - ${g([(closet.x0 + closet.x1) / 2, (closet.y0 + closet.y1) / 2])}, h = ${g([hx, hy])}, e = abs(abs(q) - h); float hw = ${g(K.width / 2)}, out2 = max(abs(q.x) - h.x, abs(q.y) - h.y);
+    if (abs(out2) < hw + 2.0*px) {
+      bool side = abs(q.x) - h.x > abs(q.y) - h.y; float len = side ? ${g(2 * hy / n[1])} : ${g(2 * hx / n[0])}, s = side ? q.y + h.y : q.x + h.x, da = (${g(K.share / 2)} - abs(fract(s/len + 0.5) - 0.5))*len;
+      float line = clamp((hw - abs(out2))/max(px, 0.3) + 0.5, 0.0, 1.0)*min(1.0, ${g(K.width)}/px)*smoothstep(-0.5, 0.5, da/max(px, 0.5))*smoothstep(${g(K.wear[0])}, ${g(K.wear[1])}, mid*0.45 + fine*0.55 + 0.12);
+      col = mix(col, shade(${g(K.color)}*(0.85 + 0.2*fine), n, sh)*ao, line*${g(K.opacity)});
+    } }
+` };
+  }
   return { uniforms: 'uniform vec4 uAirUnit; uniform float uAirReach;\n', paint: `  // the half-ring in front of the oxygen unit
   { vec2 dU = vP - uAirUnit.xy; float along = dot(dU, uAirUnit.zw), off = abs(length(dU) - uAirReach), hw = ${g(K.width / 2)};
     if (along > 0.0 && off < hw + 2.0*px) {
@@ -201,7 +213,7 @@ void main(){ vec2 q = max(abs(vQ) - ${g([sw, S.height / 2])}, 0.0)/${g([S.halo.w
   return {
     unit, reach: 0,
     update(view, dt) {
-      const a = view.air, c = a.charger, P = A.light, still = !(dt > 0) && Math.hypot(view.player.x - c.x, view.player.y - c.y) < c.reach;      // still: a staged picture, where the rules have not run since the player was put there
+      const a = view.air, c = a.charger, P = A.light, Q = view.building.closet, P2 = view.player, still = !(dt > 0) && (Q ? P2.x > Q.x0 && P2.x < Q.x1 && P2.y > Q.y0 && P2.y < Q.y1 : Math.hypot(P2.x - c.x, P2.y - c.y) < c.reach);      // still: a staged picture, where the rules have not run since the player was put there
       const near = a.near || still, filling = a.filling || (still && a.tank < a.capacity), to = near ? 1 : 0; unit[0] = c.x; unit[1] = c.y; unit[2] = c.nx; unit[3] = c.ny; this.reach = c.reach;
       green = green < 0 || !(dt > 0) ? to : green + Math.max(-dt / P.ease, Math.min(dt / P.ease, to - green));
       light[0] = a.tank / a.capacity; light[1] = green; light[2] = filling ? P.pulse[0] + (P.pulse[1] - P.pulse[0]) * (0.5 + 0.5 * Math.sin(view.time * P.rate * TAU)) : 1;

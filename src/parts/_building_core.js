@@ -63,8 +63,9 @@ export function createCore({ gl, look, kit }, B, S, lamps, occlusion) {      // 
   const buf = kit.buffer(new Float32Array(v)), at = (loc, size, offset) => ({ loc, size, buffer: buf, stride: STRIDE, offset });
   const mesh = kit.mesh({ attributes: [at(0, 3, 0), at(1, 3, 3), at(2, 4, 6)], index: new Uint16Array(ix) });
 
-  // ───────────── Shader. The four lamps nearest the shaft lie symmetrically round it: each draws a bright line down the brushed metal
-  const lamp = lamps.reduce((a, b) => (Math.hypot(a.x - C.x, a.y - C.y) <= Math.hypot(b.x - C.x, b.y - C.y) ? a : b)), lx = Math.abs(lamp.x - C.x), ly = Math.abs(lamp.y - C.y);
+  // ───────────── Shader. The nearest lamp in each of the four directions draws a bright line down the brushed metal
+  const pattern = lamps.all.filter(l => l.zone < B.zones.length), near = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([sx, sy]) => {
+    const l = pattern.filter(q => (q.x - C.x) * sx > 0 && (q.y - C.y) * sy > 0).sort((p, q) => Math.hypot(p.x - C.x, p.y - C.y) - Math.hypot(q.x - C.x, q.y - C.y))[0]; return l ? [l.x, l.y] : [C.x + sx * 150, C.y + sy * 150]; });
   const prog = kit.program('lift shaft', `
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in vec4 aM; uniform float uOpen;
 out vec3 vW; out vec3 vN; out vec3 vL; flat out int vM;
@@ -75,7 +76,7 @@ void main(){
     vW.xy = ${g([C.x, C.y])} + t*(aPos.xy - ${g([C.x, C.y])}); vN.xy = t*aN.xy;
   }
   gl_Position = uVP*vec4(vW, 1.0);
-}`, occlusion + `
+}`, occlusion + `const vec2 LAMP[4] = vec2[4](${near.map(p => g(p)).join(', ')});
 in vec3 vW; in vec3 vN; in vec3 vL; flat in int vM; uniform float uOpen; out vec4 o;      // vL: angle or cm along, height, side
 void main(){
   vec3 n = normalize(vN), v = normalize(uEye - vW), c; float z = vW.z, px = max(length(dFdx(vW)), length(dFdy(vW)));
@@ -107,7 +108,7 @@ void main(){
   // what the metal mirrors, smeared by the brushing: floor, walls, ceiling, and the lamps as upright lines
   vec3 r = reflect(-v, n), seen = mix(${g(O.slab[0])}*0.8, ${g(O.wall)}, smoothstep(-0.5, 0.05, r.z)); seen = mix(seen, uZenith, smoothstep(0.1, 0.8, r.z));
   float line = 0.0; vec2 vh = normalize(v.xy + 1e-4), nh = normalize(n.xy + 1e-4);
-  for (int i = 0; i < 4; i++) { vec2 to = vec2(i < 2 ? ${g(lx)} : ${g(-lx)}, (i & 1) == 0 ? ${g(ly)} : ${g(-ly)}) + ${g([C.x, C.y])} - vW.xy; line += pow(max(dot(nh, normalize(normalize(to) + vh)), 0.0), ${g(D.shine.power)})*smoothstep(-0.1, 0.4, dot(nh, normalize(to))); }
+  for (int i = 0; i < 4; i++) { vec2 to = LAMP[i] - vW.xy; line += pow(max(dot(nh, normalize(normalize(to) + vh)), 0.0), ${g(D.shine.power)})*smoothstep(-0.1, 0.4, dot(nh, normalize(to))); }
   line *= (1.0 - abs(n.z))*mix(0.55, 1.0, z/${g(B.height)});
   float ndl = dot(n, uSunDir), sh = ndl > 0.0 ? sunShadow(vW, n) : 0.0;
   vec3 col = shade(c, n, sh)*${g(D.shine.matt)} + c*seen*${g(D.shine.mirror)}*(1.0 - 0.35*haze) + c*mix(${g(O.lampClear)}, ${g(O.lampFoul)}*0.5, haze)*line*${g(D.shine.line)};

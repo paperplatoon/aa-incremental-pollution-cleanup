@@ -28,6 +28,9 @@ export const SOUND = {
   voices: {                                // most voices at once; the oldest is faded out to make room
     'sweep-down': 2, 'sweep-lift': 2, flick: 2, banked: 8, bought: 2, planted: 2, refused: 1, cleared: 1, won: 1, 'mess-arrived': 1,
     'tool-swap': 1, 'gate-prompt': 1, leaving: 1, arrived: 1, ghost: 2, milestone: 1, wiping: 1, dug: 1, 'helper-banked': 2,
+    'banked-rare': 4, pulse: 1, 'pulse-ready': 1, 'pulse-bought': 1,
+    'gust-start': 1, 'gust-dry': 1, 'gust-refused': 1, 'gust-full': 1, 'gust-bought': 1,      // the stream itself is no voice: it always runs, see gustAir
+    'locker-open': 1, 'locker-wrong': 1, 'wheel-tick': 3, 'ivy-planted': 1, 'note-clear': 2, 'ivy-rustle': 1,
     'room-clean': 1, potted: 2, tick: 5, breath: 2,
     'jet-ignite': 1, landing: 1, 'touch-down': 1, 'jet-dry': 1, 'jet-full': 1,
     paw: 6, sniff: 1, snore: 1, frog: 2, dragonfly: 1, rabbit: 1, rats: 1,
@@ -70,7 +73,7 @@ export const SOUND = {
       echo: { db: -9, delay: 0.29, again: 0.3, lowpass: 1500 } },          // of knocks, off the quarry's walls; again: what is left each time round
     4: { birds: 1.5, surf: { db: -17, prog: [0.2, 0.9], at: [1.3, 0.5], band: [160, 1100], pan: 0.4, turn: 0.105, depth: 0.42 } },         // the sea, a long way out; turn: waves per second
     5: { indoor: true },                   // none of the outdoors: see indoor, below. It borrows the music of level 1
-    6: { indoor: true }, 7: { indoor: true },             // the pyramid: the same
+    6: { indoor: true }, 7: { indoor: true }, 8: { indoor: true }, 9: { indoor: true }, 10: { indoor: true },             // the pyramid: the same
   },
 
   // Indoors. foul: the air of the room the player stands in, 0 clear … 1 thick with fumes; [a, b] under "foul" = fades in between these
@@ -89,7 +92,7 @@ export const SOUND = {
   // All levels draw on the seven notes of D major, each with another home, so every cue below fits all of them.
   music: {
     db: -1.5,                              // the music's own volume knob
-    duck: { milestone: [-7, 2.2], cleared: [-9, 3.2], won: [-15, 6.2], arrived: [-15, 2.8], leaving: [-14, 3], 'room-clean': [-8, 1.9] }, duckIn: 0.07, duckOut: 0.7,   // [db, seconds]
+    duck: { milestone: [-7, 2.2], cleared: [-9, 3.2], won: [-15, 6.2], arrived: [-15, 2.8], leaving: [-14, 3], 'room-clean': [-8, 1.9], pulse: [-7, 0.55] }, duckIn: 0.07, duckOut: 0.7,   // [db, seconds]
     ahead: 0.22, first: 1.6, late: 0.3, loose: 0.014,      // s: how early notes are handed over; when the first phrase starts; a note later than this is dropped; how far players drift apart
     layers: { drone: [0.2, 0.7], lonely: [0.14, 0.32], motif: [0.15, 0.36], pad: [0.42, 0.72], answer: [0.5, 0.7], bass: [0.68, 0.92], flute: [0.82, 0.98] },   // over prog: drone and lonely fade out, the rest fade in
     drone: { db: -43, overtones: [0, -90, -13], beat: 0.23, lowpass: 420 },      // the root and its twelfth, nothing between: hollow, and in every mode; beat: Hz between its two voices
@@ -156,6 +159,18 @@ export const SOUND = {
     ground: { band: 105, db: -7 },                         // the jets hitting the ground: below this many Hz; full on the ground, gone at the wash's height
     wobble: 0.07, wobbleEvery: [0.06, 0.2],                // ± share of the roar's top, new this often
   },
+  // The gust's stream: compressed air through a flat slot. (SOUND.gust, above, is the wind's.) All of it follows the frame's gust… fields
+  gustAir: {
+    db: -16.2, up: 0.022, down: 0.07,                      // s: time constants; some 60 ms to open, 180 ms to die away
+    lowCut: 280, top: 2100,                                // Hz: the body lies between these
+    slot: { pitch: 950, q: 0.9, db: 5 },                   // the slot's own colour: a broad bump on the body
+    air: [2800, 9000], airDb: -9,                          // Hz: the hiss above it lies between these; db against the body
+    flutter: [[4.3, 0.1], [6.7, 0.08]],                    // unsteadiness: [Hz, ± share of the level]
+    powerDb: 0.8, powerAirDb: 2.5, powerPitch: 0.25,       // at power 2: all of it this much louder, the hiss so much more again, slot and top this fraction higher
+    hitFull: 40, hitDb: 2, hitGlide: 0.15,                 // with this many pieces in the fan: this much louder; s
+    forPulse: { db: -20, in: 0.004, hold: 0.36, out: 0.1 }, // makes way for the pulse, gust-start too: this much quieter; s: how fast, for how long, and back
+    last: { db: -4, airDb: -4, pitch: 0.3 },               // as the charge runs out (the last half second, see GUST in director.js): the level, the hiss on top of that, and slot and top this fraction lower
+  },
   jetWind: { db: -25, band: [450, 2600], heightDb: -3, fallDb: 0, fallFull: 640, most: 1, pitch: 0.5, flutter: 0.35, glide: 0.18 },   // air in the ears: at the ceiling / at the fastest fall (cm/s), and never more than most; pitch: this fraction higher when falling fastest; flutter: share of it that comes and goes
   helpers: { paw: { db: -19, every: 6.5, band: [1500, 2600], length: 0.016 },              // every: cm walked
     sniff: { db: -18, every: [1.6, 4.5], sniffs: [2, 4], gap: 0.12, length: 0.07, band: [1700, 2900] },
@@ -179,6 +194,22 @@ export const SOUND = {
     wood: [[1, 0, 0.2], [4, -11.1, 0.07], [9.2, -23.1, 0.03]], metal: [[1, -1.4, 0.24], [2.76, -11.7, 0.17], [4, -12.4, 0.14], [5.4, -15.9, 0.1]],
     duckFrom: 4, duckPerDoubling: 2.6, rateMemory: 0.5,    // above duckFrom pieces per second: this many db quieter each time the rate doubles
   },
+  bankedRare: { db: -13, up: 12, attack: 0.002, partials: [[1, 0, 0.95], [2, -9, 0.7], [2.76, -13, 0.5], [5.4, -19, 0.2]],     // uranium: the same run, `up` semitones higher, as a small bell on top of the same slurp
+    beat: { cents: 7, db: -7 }, duck: 0.5 },               // beat: a second bell this far off makes it glow; duck: share of the ordinary notes' ducking in a pile-up
+  // The pulse. The whoosh rises while the ring is on its way (0.35 s: PULSE.wave in sim.js) and falls after it
+  pulse: { db: -3, weakDb: -3.5, weakBodyDb: -4,           // strength 0, nothing thrown: this much quieter, and its body by so much more
+    sub: { db: -1, pitch: [118, 41], bend: 0.13, attack: 0.004, decay: 0.5 }, body: { db: -9, pitch: [236, 88], bend: 0.09, decay: 0.2 }, hit: { db: -7, band: 900, length: 0.06 },      // body: for speakers that have no sub
+    whoosh: { db: -1, band: [240, 2900, 520], q: 0.8, length: 0.55, at: 0.6 }, air: { db: -16, band: [5200, 2600], at: 0.22, length: 0.95 },
+    shimmer: { db: -14, range: [81, 101], notes: 5, at: 0.03, gap: 0.045, attack: 0.004, partials: [[1, 0, 0.8], [2.76, -12, 0.45], [5.4, -20, 0.2]] } },
+  pulseReady: { db: -20.5, range: [76, 93], steps: [0, 2], gap: 0.095, scoop: 0.95, attack: 0.008, decay: [0.16, 0.42], overtone: -18 },     // steps: rungs of the chord's ladder; scoop: each note starts this much lower
+  pulseBought: { db: -17, swell: { db: -5, band: [220, 1800], length: 0.6, at: 0.8 }, notes: [0, 2, 4], range: [69, 93], at: 0.42, gap: 0.09, sub: { db: -4, pitch: [82, 55], decay: 0.4 } },      // the pulse, whispered: a breath in, a soft thump and its glass
+  // The gust's moments
+  gustStart: { db: -10.8, chuff: { db: 0, band: [420, 1900, 900], q: 0.6, length: 0.12, at: 0.15 }, spit: { db: -9, band: 4200, length: 0.05 }, valve: { db: -7, pitch: [420, 230], decay: 0.025 } },      // band: from, at the loudest, to
+  gustDry: { db: -14.2, wheeze: { db: 0, band: [1500, 360], q: 3, length: 0.25, at: 0.12 }, breath: { db: -8, band: [3000, 800], length: 0.22 }, click: { db: -3, at: 0.25, pitch: 1350, decay: 0.014, band: 2600, length: 0.01 } },
+  gustRefused: { db: -18.2, at: [0, 0.052], secondDb: -2, click: { pitch: [1250, 960], decay: 0.013 }, tick: { db: -3, band: 2500, length: 0.009 }, breath: { db: -7, band: [1000, 520], length: 0.09 } },
+  gustFull: { db: -20, tick: { db: -3, pitch: 1650, decay: 0.012 }, rise: { db: 0, band: [800, 3000], q: 1, length: 0.2, at: 0.65 } },      // all noise but the tick
+  gustBought: { db: -14, swell: { db: -3, band: [260, 2300], q: 0.7, length: 0.6, at: 0.8 }, at: 0.42, sub: { db: -5, pitch: [88, 60], decay: 0.3 },      // as pulseBought: a breath in, a soft thump…
+    notes: [0, 2, 4], range: [69, 93], gap: 0.11, blown: { db: 4, q: 16, length: 0.5, at: 0.2 }, tone: { db: -14, attack: 0.05, decay: 0.4 }, sigh: { db: -7, at: 0.5, band: [3600, 1100], length: 0.8 } },      // …and its three notes, blown rather than struck: noise through a narrow band, a little tone inside it; then a breath out
   bought: { db: -12.3, clicks: 4, clickGap: 0.038, clickBand: 2700, clickRise: 0.08, clickLength: 0.014, clickDb: -1, noteDb: -0.9, notes: [880, 1174.66], noteAt: 0.17, noteGap: 0.13, attack: 0.003,
     partials: [[1, 0, 0.75], [2, -10.5, 0.45], [3.01, -15.9, 0.28], [5.42, -23.1, 0.12]] },
   planted: { db: -15, patDb: 0, pat: { pitch: [150, 78], decay: 0.12, band: 520, length: 0.1 }, noteDb: -3.1, noteAt: 0.2, noteGap: 0.16, ring: 1.5, bright: 0.35, brightAt: 900,   // bright: how much edge the pluck of a string at brightAt Hz has; lower strings are duller
@@ -189,6 +220,20 @@ export const SOUND = {
   potted: { db: -14.5, patDb: 0, second: { at: 0.13, db: -6 }, rustle: { db: -4, band: [3000, 5400], length: 0.55, at: 0.2 }, note: { db: -4, at: 0.3, pitch: 587.33 } },      // the pat and the string are those of planted
   roomClean: { db: -20, range: [69, 93], notes: 8, gap: [0.115, 0.075], attack: 0.004, rise: 3, partials: [[1, 0, 0.9], [2, -13, 0.5], [4.1, -24, 0.18]], last: { decay: 1.7, db: 0 },      // gap: first … last; rise: db from the first note to the last; last: the one it lands on
     pad: 0.9, padDb: -11, whoosh: { db: 0, band: [260, 5200], q: 0.6, length: 1.5, at: 0.5 }, tail: { db: -9, band: [5200, 2600], length: 1.3, from: 0.8 } },
+  // Lockers. The lock lets go, the thin steel door swings: clang, a few rattles, the hinge
+  lockerOpen: { db: -12, ownDb: -3.5, ownFrom: 0.11,         // ownDb: the player's own, which has no lock, is this much quieter; and it starts this far in, at the door
+    lock: { db: -6, at: [0, 0.05], pitch: [2650, 1840], partials: [[1, 0, 0.05], [1.73, -5, 0.035], [2.9, -11, 0.02]], click: { db: -5, band: 3800, length: 0.012 } },      // the shackle: out, and against its body
+    door: { at: 0.12, db: 0, pitch: 148, partials: [[1, 0, 0.3], [1.58, -2, 0.27], [2.41, -4, 0.22], [3.9, -8, 0.15], [6.2, -13, 0.09]], hit: { db: -6, band: 700, length: 0.05 } },      // a sheet of steel: hollow, no clean pitch
+    rattle: { at: 0.2, hits: 4, gap: [0.045, 0.075], db: -7, fades: 0.7, pitch: [520, 830], decay: 0.035, band: 1500, length: 0.018 },      // the door shaking; fades: each hit against the one before
+    creak: { at: 0.26, db: -8, length: 0.42, pitch: [205, 290, 232], slip: 23, bands: [[760, 7, 0], [1480, 9, -4], [2350, 9, -11]] } },      // the hinge: as the gate's in leaving
+  lockerWrong: { db: -16, at: [0, 0.11], secondDb: -2, knock: 0.026, knockDb: -4,      // two tugs, each a knock and its bounce so much later, so much quieter
+    thud: { pitch: [205, 150], decay: 0.05 }, plate: { db: -4, pitch: 437, decay: 0.04 }, noise: { db: -3, band: 1100, length: 0.028 } },      // the bolt in its slot, the steel round it, the slack; all dull
+  wheelTick: { db: -23, pitch: [1900, 2130, 2390], decay: 0.014, click: { db: -2, band: 4200, length: 0.006 } },      // pitch: of the first, second and third wheel
+  // Soot ivy
+  ivyPlanted: { db: -15, patDb: 0, rustle: { db: -3, at: 0.09, bursts: 4, over: 0.2, band: [2900, 5600], length: 0.1 } },      // the pat is that of planted; bursts of leaves, their starts spread over `over`
+  noteClear: { db: -18.5, range: [69, 88], steps: [0, 2], gap: 0.19, attack: 0.006, decay: [0.42, 0.6], partials: [[1, 0, 1], [2, -14, 0.55], [4.1, -25, 0.2]],      // steps: rungs of the chord's ladder; decay: of each note; those of the partials are shares of it
+    leaves: { db: -13, bursts: 6, over: 0.5, band: [4200, 7200], length: 0.13 } },
+  ivyRustle: { db: -31, every: [2.2, 5.5], bursts: [1, 3], gap: [0.07, 0.16], band: [2600, 5200], length: 0.12 },      // while it grows, within 3 m
   refused: { db: -10.3, gap: 0.13, secondDb: -2.5, knockDb: -0.9, pitch: [205, 150], decay: 0.1, noiseDb: -3, noiseLength: 0.05, band: 520 },
   mallet: { db: -2.5, attack: 0.004, partials: [[1, 0, 1.1], [2, -14.9, 0.7], [4, -14, 0.25]] },   // the fanfares' voice…
   pad: { attack: 0.35, release: 0.9, lowpass: 1500, detune: 5, db: -7 },              // …and the soft chords beneath it (detune in cents)
@@ -269,7 +314,7 @@ export function createAudio({ context = null, random = Math.random, levels, plac
     param.value = start; let last = start;
     return (v, tau = 0.08) => { if (Math.abs(v - last) <= 0.01 * Math.max(Math.abs(last), 1e-4)) return; last = v; param.setTargetAtTime(v, ctx.currentTime, tau); };
   }
-  function looped(buf, rate = 1) { const s = node(ctx.createBufferSource()); s.buffer = buf; s.loop = true; s.playbackRate.value = rate; s.start(0, rand(0, buf.duration)); G.running.push(s); return s; }
+  function looped(buf, rate = 1, from = rand(0, buf.duration)) { const s = node(ctx.createBufferSource()); s.buffer = buf; s.loop = true; s.playbackRate.value = rate; s.start(0, from); G.running.push(s); return s; }
 
   // ───────────── Voices: short-lived sounds, counted, capped and cleaned up by the clock ─────────────
   const voices = new Map();
@@ -315,10 +360,10 @@ export function createAudio({ context = null, random = Math.random, levels, plac
     chain(o, g, dest); o.start(t); o.stop(end); own(v, o, g); v.sources.push(o); v.end = Math.max(v.end, end); return o;
   }
   const partials = (v, t, f, list, { peak = 1, attack = 0.002 } = {}) => { let sum = 0; for (const p of list) sum += amp(p[1]); for (const [r, a, d] of list) if (f * r < 15000) tone(v, t, f * r, { peak: peak * amp(a) / sum, attack, decay: d }); };
-  function noise(v, t, length, { buf = G.white, band = 1000, q = 0.7, peak = 1, type = 'bandpass', at = 0.12, dest = v.out }) {   // band: Hz or [from, to]
+  function noise(v, t, length, { buf = G.white, band = 1000, q = 0.7, peak = 1, type = 'bandpass', at = 0.12, dest = v.out }) {   // band: Hz, [from, to] or [from, at the loudest, to]
     const s = node(ctx.createBufferSource()), f = filter(type, 1000, q), g = gain(0);
-    s.buffer = buf; s.loop = true; const [f0, f1] = Array.isArray(band) ? band : [band, band];
-    f.frequency.setValueAtTime(f0, t); if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t + length);
+    s.buffer = buf; s.loop = true; const [f0, f1, f2] = Array.isArray(band) ? band : [band, band];
+    f.frequency.setValueAtTime(f0, t); if (f2) { f.frequency.exponentialRampToValueAtTime(f1, t + length * at); f.frequency.exponentialRampToValueAtTime(f2, t + length); } else if (f1 !== f0) f.frequency.exponentialRampToValueAtTime(f1, t + length);
     const end = hump(g.gain, t, length, peak * amp(S.noiseTrim) * (type === 'bandpass' ? Math.sqrt(Math.min(3, 1 + q)) : 1), at);
     chain(s, f, g, dest); s.start(t, rand(0, buf.duration - 0.1)); s.stop(end); own(v, s, f, g); v.sources.push(s); v.end = Math.max(v.end, end); return s;
   }
@@ -392,6 +437,11 @@ export function createAudio({ context = null, random = Math.random, levels, plac
     chain(jetNoise, filter('highpass', J.body[0], 0.6), roar, roarG, G.near); chain(looped(G.white), jHiss, filter('lowpass', J.hiss[1]), jHissG, G.near); chain(looped(G.brown), filter('lowpass', J.ground.band, 0.6), groundG, G.near);
     G.roar = knob(roar.frequency, J.body[1]); G.roarG = knob(roarG.gain); G.jHiss = knob(jHiss.frequency, J.hiss[0]); G.jHissG = knob(jHissG.gain); G.groundG = knob(groundG.gain); G.burn = 0;
     const earG = gain(0), ear = filter('lowpass', S.jetWind.band[1], 0.5); chain(looped(G.pink), filter('highpass', S.jetWind.band[0], 0.5), ear, earG, G.near); G.ear = knob(ear.frequency, S.jetWind.band[1]); G.earG = knob(earG.gain);
+    // Gust: a body and the hiss above it, both unsteady together. Its loops start at fixed places: a new random number here would change every seeded render
+    const A = S.gustAir, unsteady = gain(1), aside = gain(1), slot = filter('peaking', A.slot.pitch, A.slot.q), gustTop = filter('lowpass', A.top), gustBodyG = gain(0), gustAirG = gain(0); slot.gain.value = A.slot.db;
+    chain(looped(G.pink, 1, 1.7), filter('highpass', A.lowCut), slot, gustTop, gustBodyG, unsteady, aside, G.near); G.gustOut = aside; chain(looped(G.white, 1, 0.9), filter('highpass', A.air[0]), filter('lowpass', A.air[1]), gustAirG, unsteady);
+    for (const [f, d] of A.flutter) { const o = node(ctx.createOscillator()); o.frequency.value = f; chain(o, gain(d), unsteady.gain); o.start(); G.running.push(o); }
+    G.gustBody = knob(gustBodyG.gain); G.gustAir = knob(gustAirG.gain); G.gustSlot = knob(slot.frequency, A.slot.pitch); G.gustTop = knob(gustTop.frequency, A.top); G.gale = G.galeHit = G.galeEnd = G.galePower = 0;
 
     // The level's own surroundings
     const far = () => { const g = gain(0), p = node(ctx.createStereoPanner()); chain(g, p, G.amb); return { in: g, db: knob(g.gain), pan: knob(p.pan) }; };
@@ -419,7 +469,7 @@ export function createAudio({ context = null, random = Math.random, levels, plac
     G.song = { composer: createComposer(L, S.music.layers, random), beat: 60 / L.bpm, start: ctx.currentTime + S.music.first, notes: null, i: 0 };
     G.ladders = new Map(L.chords.map(c => [c, ladder(S.banked.range, c.pops)])); G.lastGhost = -9;
 
-    G.t = { gust: 0, gustV: 0.6, flutter: 0, flutterV: 0.7, distant: ctx.currentTime + pick(S.distant.first), bee: 0, knock: 0, birds: {}, wobble: 0, wobbleV: 0, jet: 0, jetV: 0, paw: 0, sniff: 0, snore: 0, frog: 0, dragonfly: 0, rabbit: 0, rats: 0, breath: 0 };
+    G.t = { gust: 0, gustV: 0.6, flutter: 0, flutterV: 0.7, distant: ctx.currentTime + pick(S.distant.first), bee: 0, knock: 0, birds: {}, wobble: 0, wobbleV: 0, jet: 0, jetV: 0, paw: 0, sniff: 0, snore: 0, frog: 0, dragonfly: 0, rabbit: 0, rats: 0, breath: 0, ivy: 0 };
     G.step = 0.6; G.foot = 1; G.combo = -1; G.lastBank = -9; G.lastBankAt = 0; G.bankRate = 0;
   }
 
@@ -619,6 +669,14 @@ export function createAudio({ context = null, random = Math.random, levels, plac
     for (let i = 0; i < n; i++) partials(v, t + i * W.gap, hz(pitches[from + i]), W.partials, { peak: mix(1, 0.45, i / n), attack: 0.006 });
     pad(v, t, W.pad + 0.3 * step, [pitches[0], pitches[2], pitches[4]].map(m => hz(m - 12)), amp(W.padDb)); noise(v, t, W.air.length * (0.8 + 0.2 * step), { buf: G.pink, band: W.air.band, q: 0.6, peak: amp(W.air.db + step), at: 0.55 });
   }
+  const loss = e => 20 * Math.log10(Math.max(0.05, e.strength ?? 1));      // db: how far off it happened
+  function creak(v, t, C, peak) {                            // wood or iron that sticks and slips
+    const o = node(ctx.createOscillator()), slip = node(ctx.createOscillator()), dep = gain(0.45), am = gain(0.55), g = gain(0);
+    o.type = 'sawtooth'; o.frequency.setValueAtTime(C.pitch[0], t); o.frequency.linearRampToValueAtTime(C.pitch[1], t + C.length * 0.6); o.frequency.linearRampToValueAtTime(C.pitch[2], t + C.length);
+    slip.type = 'triangle'; slip.frequency.setValueAtTime(C.slip * 0.6, t); slip.frequency.linearRampToValueAtTime(C.slip * 1.5, t + C.length); chain(slip, dep, am.gain); chain(o, am); own(v, o, slip, dep, am, g);
+    for (const [f, q, l] of C.bands) { const b = filter('bandpass', f, q), a = gain(amp(l)); chain(am, b, a, g); own(v, b, a); } g.connect(v.out); v.end = Math.max(v.end, hump(g.gain, t, C.length, peak, 0.35)); for (const s of [o, slip]) { s.start(t); s.stop(t + C.length + 0.03); v.sources.push(s); }
+  }
+  function leaves(v, t, R, n, over, peak = 1) { for (let i = 0; i < n; i++) noise(v, t + over * (i + rand(-0.3, 0.3) + 0.3) / n, R.length * rand(0.8, 1.2), { buf: G.pink, band: R.band, q: 0.7, peak: peak * rand(0.5, 1), at: 0.4 }); }
   const moments = {
     'tool-swap'(t, e) {
       const W = S.toolSwap, v = voice('tool-swap', t, 0.1, { db: W.db, pan: 0.15 }); (e.kind ? W.blower : W.broom).forEach(([f, d], i) => { tone(v, t + W.at[i], [f, f * 0.8], { attack: 0.001, decay: d, peak: 0.8 }); noise(v, t + W.at[i], 0.014, { band: f * 2.5, q: 1.5, peak: amp(W.clickDb), at: 0.1 }); });
@@ -626,10 +684,7 @@ export function createAudio({ context = null, random = Math.random, levels, plac
     },
     'gate-prompt'(t, e) { const P = S.gatePrompt, v = voice('gate-prompt', t, 0.1, { db: P.db }); tone(v, t, P.tap.pitch, { peak: amp(P.tap.db), attack: 0.002, decay: P.tap.decay }); for (const [at, m] of e.strength > 0.9 ? P.open : P.shut) partials(v, t + 0.03 + at, hz(m), L.voice.partials, { attack: 0.005 }); },
     leaving(t) {
-      duck('leaving'); const Q = S.leaving, C = Q.creak, v = voice('leaving', t, 0.1, { db: Q.db }), o = node(ctx.createOscillator()), slip = node(ctx.createOscillator()), dep = gain(0.45), am = gain(0.55), g = gain(0);
-      o.type = 'sawtooth'; o.frequency.setValueAtTime(C.pitch[0], t); o.frequency.linearRampToValueAtTime(C.pitch[1], t + C.length * 0.6); o.frequency.linearRampToValueAtTime(C.pitch[2], t + C.length);
-      slip.type = 'triangle'; slip.frequency.setValueAtTime(C.slip * 0.6, t); slip.frequency.linearRampToValueAtTime(C.slip * 1.5, t + C.length); chain(slip, dep, am.gain); chain(o, am); own(v, o, slip, dep, am, g);
-      for (const [f, q, l] of C.bands) { const b = filter('bandpass', f, q), a = gain(amp(l)); chain(am, b, a, g); own(v, b, a); } g.connect(v.out); hump(g.gain, t, C.length, amp(C.db) * 1.6, 0.35); for (const s of [o, slip]) { s.start(t); s.stop(t + C.length + 0.03); v.sources.push(s); }
+      duck('leaving'); const Q = S.leaving, v = voice('leaving', t, 0.1, { db: Q.db }); creak(v, t, Q.creak, amp(Q.creak.db) * 1.6);
       for (let i = 0; i < 2; i++) { const at = t + Q.latch.at + i * Q.latch.gap; tone(v, at, Q.latch.pitch[i], { peak: amp(Q.latch.db) * 0.6, attack: 0.001, decay: Q.latch.decay }); noise(v, at, 0.012, { band: 2600, q: 1.2, peak: amp(Q.latch.db), at: 0.1 }); }
       noise(v, t + Q.whoosh.at, Q.whoosh.length, { buf: G.pink, band: Q.whoosh.band, q: 0.7, peak: amp(Q.whoosh.db), at: 0.5 });
     },
@@ -677,9 +732,47 @@ export function createAudio({ context = null, random = Math.random, levels, plac
       const over = G.combo - (n - 1), lap = Math.abs(over) % (2 * B.turn), step = over <= 0 ? G.combo : n - 1 - (lap <= B.turn ? lap : 2 * B.turn - lap);
       const at = Math.min(Math.max(t, G.lastBankAt + B.gap), t + B.backlog); G.lastBankAt = at;
       const duck = Math.max(0, Math.log2(G.bankRate / B.duckFrom)) * B.duckPerDoubling;
-      const v = voice('banked', at, 0.1, { db: B.db - duck, pan: rand(-0.15, 0.15) });
+      const R = e.rare ? S.bankedRare : null, v = voice(R ? 'banked-rare' : 'banked', at, 0.1, { db: R ? R.db - duck * R.duck : B.db - duck, pan: rand(-0.15, 0.15) });
       noise(v, at, B.slurp.length, { band: B.slurp.band, q: B.slurp.q, peak: amp(B.slurp.db), at: 0.3 });
-      partials(v, at + B.pluckAt, hz(rungs[step]), e.organic ? B.wood : B.metal, { peak: 1, attack: B.attack });
+      if (R) { const f = hz(rungs[step] + R.up); partials(v, at + B.pluckAt, f, R.partials, { attack: R.attack }); tone(v, at + B.pluckAt, f * 2 ** (R.beat.cents / 1200), { peak: amp(R.beat.db), attack: R.attack, decay: R.partials[0][2] }); }
+      else partials(v, at + B.pluckAt, hz(rungs[step]), e.organic ? B.wood : B.metal, { peak: 1, attack: B.attack });
+    },
+    pulse(t, e) {
+      duck('pulse'); const P = S.pulse, weak = 1 - clamp01(e.strength), v = voice('pulse', t, 0.1, { db: P.db + P.weakDb * weak }), low = amp(P.weakBodyDb * weak), H = P.shimmer, W = P.whoosh, A = P.air;
+      const g = G.gustOut.gain, Y = S.gustAir.forPulse, now = ctx.currentTime; g.cancelScheduledValues(now); g.setValueAtTime(g.value, now); g.linearRampToValueAtTime(amp(Y.db), now + Y.in); g.setTargetAtTime(1, t + Y.hold, Y.out);      // the gust steps aside; the pulse itself is not touched
+      tone(v, t, P.sub.pitch, { peak: amp(P.sub.db), attack: P.sub.attack, decay: P.sub.decay, bend: P.sub.bend });
+      tone(v, t, P.body.pitch, { peak: amp(P.body.db) * low, attack: 0.003, decay: P.body.decay, bend: P.body.bend, wave: 'triangle' }); noise(v, t, P.hit.length, { band: P.hit.band, type: 'lowpass', peak: amp(P.hit.db) * low, at: 0.08 });
+      noise(v, t, W.length, { buf: G.pink, band: W.band, q: W.q, peak: amp(W.db), at: W.at }); noise(v, t + A.at, A.length, { buf: G.pink, band: A.band, q: 0.6, peak: amp(A.db), at: 0.2 });
+      const glass = ladder(H.range, chordNow(t).pops); for (let i = 0; i < H.notes; i++) partials(v, t + H.at + i * H.gap, hz(glass[i]), H.partials, { peak: amp(H.db) * mix(1, 0.6, i / H.notes), attack: H.attack });
+    },
+    'pulse-ready'(t) {
+      const Q = S.pulseReady, v = voice('pulse-ready', t, 0.1, { db: Q.db }), rungs = ladder(Q.range, chordNow(t).pops);
+      Q.steps.forEach((k, i) => { const f = hz(rungs[k]), at = t + i * Q.gap; tone(v, at, [f * Q.scoop, f], { attack: Q.attack, decay: Q.decay[i], bend: 0.03 }); tone(v, at, f * 2, { peak: amp(Q.overtone), attack: Q.attack, decay: Q.decay[i] * 0.5 }); });
+    },
+    'pulse-bought'(t) {
+      const Q = S.pulseBought, v = voice('pulse-bought', t, 0.1, { db: Q.db }), rungs = ladder(Q.range, chordNow(t).pops);
+      noise(v, t, Q.swell.length, { buf: G.pink, band: Q.swell.band, q: 0.8, peak: amp(Q.swell.db), at: Q.swell.at }); tone(v, t + Q.at, Q.sub.pitch, { peak: amp(Q.sub.db), attack: 0.006, decay: Q.sub.decay });
+      Q.notes.forEach((k, i) => partials(v, t + Q.at + i * Q.gap, hz(rungs[k]), S.pulse.shimmer.partials, { attack: 0.006 }));
+    },
+    'gust-start'(t) {
+      const Q = S.gustStart, v = voice('gust-start', t, 0.1, { db: Q.db, to: G.gustOut }), { chuff, spit, valve } = Q; noise(v, t, chuff.length, { buf: G.pink, band: chuff.band, q: chuff.q, peak: amp(chuff.db), at: chuff.at });
+      noise(v, t, spit.length, { band: spit.band, q: 0.7, peak: amp(spit.db), at: 0.15 }); tone(v, t, valve.pitch, { peak: amp(valve.db), attack: 0.002, decay: valve.decay });
+    },
+    'gust-dry'(t) {
+      const Q = S.gustDry, v = voice('gust-dry', t, 0.1, { db: Q.db }), { wheeze, breath, click } = Q; noise(v, t, wheeze.length, { buf: G.pink, band: wheeze.band, q: wheeze.q, peak: amp(wheeze.db), at: wheeze.at }); noise(v, t, breath.length, { buf: G.pink, band: breath.band, q: 0.7, peak: amp(breath.db), at: 0.1 });
+      tone(v, t + click.at, click.pitch, { peak: amp(click.db), attack: 0.001, decay: click.decay }); noise(v, t + click.at, click.length, { band: click.band, q: 1.2, peak: amp(click.db), at: 0.12 });
+    },
+    'gust-refused'(t) {
+      const Q = S.gustRefused, v = voice('gust-refused', t, 0.1, { db: Q.db });
+      Q.at.forEach((at, i) => { const peak = i ? amp(Q.secondDb) : 1; tone(v, t + at, Q.click.pitch[i], { peak, attack: 0.001, decay: Q.click.decay }); noise(v, t + at, Q.tick.length, { band: Q.tick.band, q: 1.2, peak: peak * amp(Q.tick.db), at: 0.12 }); });
+      noise(v, t, Q.breath.length, { buf: G.pink, band: Q.breath.band, q: 0.8, peak: amp(Q.breath.db), at: 0.3 });
+    },
+    'gust-full'(t) { const Q = S.gustFull, R = Q.rise, v = voice('gust-full', t, 0.1, { db: Q.db }); tone(v, t, Q.tick.pitch, { peak: amp(Q.tick.db), attack: 0.001, decay: Q.tick.decay }); noise(v, t, R.length, { buf: G.pink, band: R.band, q: R.q, peak: amp(R.db), at: R.at }); },
+    'gust-bought'(t) {
+      const Q = S.gustBought, { swell, sub, blown, sigh } = Q, v = voice('gust-bought', t, 0.1, { db: Q.db }), rungs = ladder(Q.range, chordNow(t).pops);
+      noise(v, t, swell.length, { buf: G.pink, band: swell.band, q: swell.q, peak: amp(swell.db), at: swell.at }); tone(v, t + Q.at, sub.pitch, { peak: amp(sub.db), attack: 0.006, decay: sub.decay });
+      Q.notes.forEach((k, i) => { const at = t + Q.at + i * Q.gap, f = hz(rungs[k]); noise(v, at, blown.length, { band: f, q: blown.q, peak: amp(blown.db), at: blown.at }); tone(v, at, f, { peak: amp(Q.tone.db), attack: Q.tone.attack, decay: Q.tone.decay }); });
+      noise(v, t + sigh.at, sigh.length, { buf: G.pink, band: sigh.band, q: 0.6, peak: amp(sigh.db), at: 0.25 });
     },
     bought(t) {
       const B = S.bought, v = voice('bought', t, 0.1, { db: B.db });
@@ -706,6 +799,26 @@ export function createAudio({ context = null, random = Math.random, levels, plac
       }
       pad(v, t, Q.pad, [rungs[0], rungs[2], rungs[4]].map(m => hz(m - 12)), amp(Q.padDb));
       noise(v, t, W.length, { buf: G.pink, band: W.band, q: W.q, peak: amp(W.db), at: W.at }); noise(v, t + A.from, A.length, { buf: G.pink, band: A.band, q: 0.6, peak: amp(A.db), at: 0.35 });
+    },
+    'locker-open'(t, e) {
+      const Q = S.lockerOpen, mine = !e.kind, v = voice('locker-open', t, 0.1, { db: Q.db + (mine ? Q.ownDb : 0) + loss(e), pan: e.pan || 0 }), { lock, door, rattle } = Q, t0 = mine ? t - Q.ownFrom : t;
+      if (!mine) lock.at.forEach((at, i) => { partials(v, t + at, lock.pitch[i], lock.partials, { peak: amp(lock.db), attack: 0.001 }); noise(v, t + at, lock.click.length, { band: lock.click.band, q: 1.2, peak: amp(lock.db + lock.click.db), at: 0.1 }); });
+      partials(v, t0 + door.at, door.pitch * rand(0.97, 1.03), door.partials, { peak: amp(door.db), attack: 0.003 }); noise(v, t0 + door.at, door.hit.length, { band: door.hit.band, type: 'lowpass', peak: amp(door.hit.db), at: 0.1 });
+      for (let i = 0, at = t0 + rattle.at, a = amp(rattle.db); i < rattle.hits; i++, at += pick(rattle.gap), a *= rattle.fades) { tone(v, at, rattle.pitch[i % 2] * rand(0.95, 1.05), { peak: a, attack: 0.001, decay: rattle.decay }); noise(v, at, rattle.length, { band: rattle.band, q: 1, peak: a, at: 0.1 }); }
+      creak(v, t0 + Q.creak.at, Q.creak, amp(Q.creak.db) * 1.6);
+    },
+    'locker-wrong'(t) {
+      const Q = S.lockerWrong, v = voice('locker-wrong', t, 0.1, { db: Q.db });
+      Q.at.forEach((at, i) => { for (const [late, a] of [[0, 1], [Q.knock, amp(Q.knockDb)]]) { const s = t + at + late, peak = a * (i ? amp(Q.secondDb) : 1); tone(v, s, Q.thud.pitch, { peak, attack: 0.002, decay: Q.thud.decay }); tone(v, s, Q.plate.pitch * rand(0.96, 1.04), { peak: peak * amp(Q.plate.db), attack: 0.001, decay: Q.plate.decay }); noise(v, s, Q.noise.length, { band: Q.noise.band, type: 'lowpass', peak: peak * amp(Q.noise.db), at: 0.12 }); } });
+    },
+    'wheel-tick'(t, e) { const Q = S.wheelTick, f = Q.pitch[e.kind] || Q.pitch[0], v = voice('wheel-tick', t, 0.05, { db: Q.db }); tone(v, t, f, { attack: 0.001, decay: Q.decay }); noise(v, t, Q.click.length, { band: Q.click.band, q: 1.2, peak: amp(Q.click.db), at: 0.12 }); },
+    'ivy-planted'(t, e) {
+      const Q = S.ivyPlanted, P = S.planted.pat, R = Q.rustle, v = voice('ivy-planted', t, 0.1, { db: Q.db + loss(e), pan: e.pan || 0 });
+      tone(v, t, P.pitch, { peak: amp(Q.patDb), attack: 0.004, decay: P.decay }); noise(v, t, P.length, { band: P.band, type: 'lowpass', peak: amp(Q.patDb), at: 0.1 }); leaves(v, t + R.at, R, R.bursts, R.over, amp(R.db));
+    },
+    'note-clear'(t, e) {
+      const Q = S.noteClear, v = voice('note-clear', t, 0.1, { db: Q.db + loss(e), pan: e.pan || 0 }), rungs = ladder(Q.range, chordNow(t).pops);
+      Q.steps.forEach((k, i) => partials(v, t + i * Q.gap, hz(rungs[k]), Q.partials.map(([r, a, d]) => [r, a, d * Q.decay[i]]), { attack: Q.attack })); leaves(v, t, Q.leaves, Q.leaves.bursts, Q.leaves.over, amp(Q.leaves.db));
     },
     refused(t) {
       const R = S.refused, v = voice('refused', t, 0.1, { db: R.db });
@@ -818,6 +931,13 @@ export function createAudio({ context = null, random = Math.random, levels, plac
     const E = S.jetWind, fall = clamp01(-(f.climb || 0) / E.fallFull), air2 = Math.min(E.most, (f.aloft || 0) * amp(E.heightDb) + fall * amp(E.fallDb));
     G.earG(air2 < 0.004 ? 0 : air2 * amp(E.db) * (1 - E.flutter * (1 - T.flutterV)), E.glide); if (air2 > 0.004) G.ear(E.band[1] * (1 + E.pitch * fall), E.glide);
 
+    // The gust. A frame of no time is the pause screen, where the game's own state stands still with the key down: silence
+    const A = S.gustAir, blows = dt > 0 && f.gust ? 1 : 0; G.gale = dt > 0 ? G.gale + (blows - G.gale) * (1 - Math.exp(-dt / (blows ? A.up : A.down))) : 0; const gale = G.gale < 0.004 ? 0 : G.gale;
+    if (blows) { G.galePower = clamp01((f.gustPower || 1) - 1); G.galeEnd = f.gustEnd || 0; G.galeHit += (clamp01((f.gustHit || 0) / A.hitFull) - G.galeHit) * (1 - Math.exp(-dt / A.hitGlide)); } else if (!gale) G.galeHit = 0;      // let go: it dies away as it was
+    const galeDb = A.db + A.powerDb * G.galePower + A.hitDb * G.galeHit + A.last.db * G.galeEnd, galePitch = (1 + A.powerPitch * G.galePower) * (1 - A.last.pitch * G.galeEnd);
+    G.gustBody(gale * amp(galeDb), 0.012); G.gustAir(gale * amp(galeDb + A.airDb + A.powerAirDb * G.galePower + A.last.airDb * G.galeEnd), 0.012);
+    if (gale) { G.gustSlot(A.slot.pitch * galePitch, 0.03); G.gustTop(A.top * galePitch, 0.03); }
+
     const Hd = S.helpers;
     if (f.pawNear > 0.03) {
       T.paw += f.pawWalked || 0; if (T.paw >= Hd.paw.every) { T.paw %= Hd.paw.every; const v = voice('paw', now, 0.1, { db: Hd.paw.db + 20 * Math.log10(f.pawNear) - random() * 5, pan: f.pawPan }); noise(v, now + 0.004 + random() * dt, Hd.paw.length, { band: pick(Hd.paw.band), q: 1, at: 0.15 }); }
@@ -828,6 +948,9 @@ export function createAudio({ context = null, random = Math.random, levels, plac
       lfo.frequency.value = Z.in.rasp; chain(lfo, dep, am.gain); am.connect(v.out); lfo.start(t); lfo.stop(t + Z.in.length + 0.05); v.sources.push(lfo);
       noise(v, t, Z.in.length, { buf: G.pink, band: Z.in.band, q: 2, at: 0.6, dest: am }); tone(v, t + Z.out.at, Z.out.pitch, { peak: amp(Z.out.db), attack: Z.out.length * 0.4, decay: Z.out.length * 0.6, bend: Z.out.length });
     }
+
+    const Y = S.ivyRustle;
+    if (f.ivyNear > 0.03 && now >= T.ivy) { if (T.ivy) { const n = count(Y.bursts), v = voice('ivy-rustle', now, 0.1, { db: Y.db + 20 * Math.log10(f.ivyNear), pan: (f.ivyPan || 0) * 0.7 }); leaves(v, now + 0.01, Y, n, n * pick(Y.gap)); } T.ivy = now + pick(Y.every); }
 
     const F = S.steps;
     if (f.walkSpeed > F.minSpeed) { G.step += F.rate * Math.pow(f.walkSpeed / F.atSpeed, F.rateCurve) * dt; if (G.step >= 1) { G.step %= 1; footstep(now + 0.004, f.footGreen, clamp01(mix(amp(F.slowDb), 1, f.walkSpeed / F.atSpeed))); } }
@@ -849,6 +972,8 @@ export function createAudio({ context = null, random = Math.random, levels, plac
     wake();
   }
   function wake() { if (!context && !muted && !disposed && ctx.state !== 'running') { const p = ctx.resume(); if (p && p.catch) p.catch(() => {}); } }
+  // What only the page knows: hud.js says window.dispatchEvent(new CustomEvent('sound', { detail: { type, kind } })) for a wrong code and a turned wheel
+  const told = e => play(e.detail); if (!context && globalThis.window) window.addEventListener('sound', told);
   let wiping = null, gone = false;
   function hold(on) {                                        // the wipe key: pressed, or let go too early
     if (on) { if (audible()) wiping = moments.wiping(ctx.currentTime + 0.005); } else if (wiping && ctx) { cut(wiping, ctx.currentTime, 0.09); wiping = null; }
@@ -873,7 +998,7 @@ export function createAudio({ context = null, random = Math.random, levels, plac
     idleAt = t + S.master.fade * 2; if (!muted) wake();
   }
   function dispose() {
-    if (disposed) return; disposed = true; if (visibility) document.removeEventListener('visibilitychange', visibility);
+    if (disposed) return; disposed = true; if (visibility) document.removeEventListener('visibilitychange', visibility); if (!context && globalThis.window) window.removeEventListener('sound', told);
     if (!ctx) return; for (const s of G.running) s.stop();
     if (!context) ctx.close().catch(() => {});
   }

@@ -110,9 +110,9 @@ export function buildShell({ W, H }, B, S, lamps, exitY) {
 }
 
 // ── ceilings and lamps
-export function ceilings({ quad, box }, B, S, lamps) {
+export function ceilings({ quad, box }, B, S, lamps, shift = () => 0) {      // shift: cm along x by which a room's tiles are moved
   B.zones.forEach((Z, k) => {
-    const cx = (Z.x0 + Z.x1) / 2, cy = (Z.y0 + Z.y1) / 2, e = 3, c = [[Z.x0 - e, Z.y0 - e], [Z.x1 + e, Z.y0 - e], [Z.x1 + e, Z.y1 + e], [Z.x0 - e, Z.y1 + e]];
+    const cx = (Z.x0 + Z.x1) / 2 - shift(Z), cy = (Z.y0 + Z.y1) / 2, e = 3, c = [[Z.x0 - e, Z.y0 - e], [Z.x1 + e, Z.y0 - e], [Z.x1 + e, Z.y1 + e], [Z.x0 - e, Z.y1 + e]];
     quad(...c.map(([x, y]) => [x, y, B.height]), [0, 0, -1], MAT.CEILING, k, c.map(([x, y]) => [x - cx, y - cy]));
   });
   lamps.forEach(({ x, y }, i) => {

@@ -107,13 +107,16 @@ const wake = () => audio.resume();
 document.addEventListener('pointerdown', wake); document.addEventListener('keydown', wake); document.addEventListener('click', wake, true);
 
 const button = (box, label, act) => { const b = document.createElement('button'); b.textContent = label; b.addEventListener('click', act); $(box).append(b); return b; };
-const ev = (type, o) => ({ type, strength: 1, litter: 0, organic: true, kind: 0, afterFlick: false, ...o });
+const ev = (type, o) => ({ type, strength: 1, litter: 0, organic: true, rare: false, kind: 0, afterFlick: false, ...o });
 for (const [label, type, o] of [['Broom down', 'sweep-down'], ['Broom lifted', 'sweep-lift'], ['Flick, weak', 'flick', { strength: 0.2 }], ['Flick, first broom', 'flick', { strength: 0.44 }], ['Flick, strong', 'flick'],
   ['Swallowed: paper or apple', 'banked'], ['Swallowed: can, bag or foam', 'banked', { organic: false, litter: 1 }], ['Upgrade bought', 'bought'], ['Planted a flower patch', 'planted'], ['Planted a bush', 'planted', { kind: 1 }], ['Planted a tree', 'planted', { kind: 2 }],
   ['Refused', 'refused'], ['Clearing cleaned', 'cleared'], ['Fully restored', 'won'], ['New mess arrives', 'mess-arrived'],
   ['Tool: to the broom', 'tool-swap', { kind: 0 }], ['Tool: to the blower', 'tool-swap', { kind: 1 }], ['Gate prompt, open', 'gate-prompt'], ['Gate prompt, shut', 'gate-prompt', { strength: 0.5 }], ['Through the gate', 'leaving'], ['Arriving in this level', 'arrived'],
   ['Preview: may be planted', 'ghost', { kind: 1 }], ['Preview: may not', 'ghost', { kind: 0 }], ['25 % restored', 'milestone', { kind: 1 }], ['50 % restored', 'milestone', { kind: 2 }], ['75 % restored', 'milestone', { kind: 3 }], ['Burrow dug', 'dug'], ['Hedgehog banked a piece', 'helper-banked'],
-  ['Jets catch', 'jet-ignite'], ['Hard landing', 'landing'], ['Hard landing, the softest', 'landing', { strength: 0.5 }], ['Light touch-down', 'touch-down'], ['Tank runs dry', 'jet-dry'], ['Tank full again', 'jet-full'], ['Office: room swept clean', 'room-clean'], ['Office: plant potted', 'potted']]) button('moments', label, () => audio.play(ev(type, o)));
+  ['Jets catch', 'jet-ignite'], ['Hard landing', 'landing'], ['Hard landing, the softest', 'landing', { strength: 0.5 }], ['Light touch-down', 'touch-down'], ['Tank runs dry', 'jet-dry'], ['Tank full again', 'jet-full'], ['Office: room swept clean', 'room-clean'], ['Office: plant potted', 'potted'],
+  ['Pulse, full strength', 'pulse'], ['Pulse, nothing thrown', 'pulse', { strength: 0 }], ['Pulse ready again', 'pulse-ready'], ['Pulse first built', 'pulse-bought'],
+  ['Gust starts', 'gust-start'], ['Gust runs dry', 'gust-dry'], ['Gust refused: too little air', 'gust-refused'], ['Gust full again', 'gust-full'], ['Gust first built', 'gust-bought'], ['Swallowed: uranium', 'banked', { organic: false, rare: true, litter: 4 }],
+  ['Locker opens', 'locker-open', { kind: 1 }], ['Own locker opens', 'locker-open', { kind: 0 }], ['Wrong code', 'locker-wrong'], ['First wheel turns', 'wheel-tick', { kind: 0 }], ['Second wheel turns', 'wheel-tick', { kind: 1 }], ['Third wheel turns', 'wheel-tick', { kind: 2 }], ['Soot ivy planted', 'ivy-planted'], ['Note clear, close by', 'note-clear'], ['Note clear, across the hall', 'note-clear', { strength: 0.35, pan: -0.6 }]]) button('moments', label, () => audio.play(ev(type, o)));
 for (const [label, rate, n] of [['6 per second (start)', 6, 18], ['15 per second', 15, 45], ['20 per second', 20, 100]]) button('streams', label, () => { stream = { rate, left: n, owed: 1 }; });
 TYPES.forEach((t, k) => button('grains', t.name, () => audio.knock(k)));
 button('grains', 'step on mud', () => audio.step(0)); button('grains', 'step on grass', () => audio.step(1));
@@ -128,14 +131,16 @@ let wipedAt = 0;
 whileHeld('Wiping the save: 1.5 s', () => { wipedAt = performance.now(); audio.hold(true); }, () => { if (performance.now() - wipedAt < 1500) audio.hold(false); });
 let blowing = false; whileHeld('Leaf blower', () => { blowing = true; }, () => { blowing = false; });
 let jetting = false; whileHeld('Jetpack, just off the ground', () => { jetting = true; audio.play(ev('jet-ignite')); }, () => { jetting = false; });
+let gusting = false; whileHeld('Gust', () => { gusting = true; audio.play(ev('gust-start')); }, () => { gusting = false; });
 
 const sliders = {};
 for (const [key, label, max, start, unit] of [['pushSpeed', 'Broom speed on the ground', 550, 0, ' cm/s'], ['load', 'Load on the broom', 1, 0, ''], ['movingPieces', 'Pieces moving', 80, 0, ''], ['walkSpeed', 'Walking speed', 350, 0, ' cm/s'],
   ['suction', 'Collector suction', 1, 0, ''], ['suctionDist', 'Distance to the collector', 1200, 100, ' cm'], ['suctionPan', 'Collector: left to right', 1, 0, ''], ['prog', 'Restoration', 1, 0, ''],
   ['blowing', 'Leaf blower', 1, 0, ''], ['blowPower', 'Blower power', 3, 1, ' ×'], ['blownPieces', 'Pieces in its cone', 60, 0, ''], ['pawNear', 'Hedgehog walking, how near', 1, 0, ''], ['napNear', 'Hedgehog asleep, how near', 1, 0, ''],
-  ['foul', 'Office (level 5, with Ambience on): foul air', 1, 0, ''], ['jet', 'Jetpack', 1, 0, ''], ['height', 'Height above the ground', 650, 0, ' cm'], ['climb', 'Falling to climbing', 300, 0, ' cm/s']]) {
-  const l = document.createElement('label'), i = document.createElement('input'), o = document.createElement('output'), show = () => { o.textContent = (max > 1 ? Math.round(i.value) : (+i.value).toFixed(2)) + unit; };
-  i.type = 'range'; i.min = key === 'suctionPan' ? -1 : key === 'climb' ? -640 : key === 'blowPower' ? 1 : 0; i.max = max; i.step = max > 1 ? 1 : 0.01; i.value = start; i.id = key; i.addEventListener('input', show); show();
+  ['gust', 'Gust: above 0 it blows', 1, 0, ''], ['gustPower', 'Gust power', 2, 1, ' ×'], ['gustHit', 'Pieces in its fan', 40, 0, ''], ['gustEnd', 'Gust: air enough to running out', 1, 0, ''],
+  ['ivyNear', 'Soot ivy growing, how near', 1, 0, ''], ['foul', 'Office (level 5, with Ambience on): foul air', 1, 0, ''], ['jet', 'Jetpack', 1, 0, ''], ['height', 'Height above the ground', 650, 0, ' cm'], ['climb', 'Falling to climbing', 300, 0, ' cm/s']]) {
+  const l = document.createElement('label'), i = document.createElement('input'), o = document.createElement('output'), show = () => { o.textContent = (max > 2 ? Math.round(i.value) : (+i.value).toFixed(2)) + unit; };
+  i.type = 'range'; i.min = key === 'suctionPan' ? -1 : key === 'climb' ? -640 : key === 'blowPower' || key === 'gustPower' ? 1 : 0; i.max = max; i.step = max > 2 ? 1 : 0.01; i.value = start; i.id = key; i.addEventListener('input', show); show();
   const s = document.createElement('span'); s.textContent = label; l.append(s, i, o); $('sliders').append(l); sliders[key] = i;
 }
 function press(id, on) { $(id).setAttribute('aria-pressed', on); }
@@ -154,7 +159,7 @@ requestAnimationFrame(function tick(t) {
   requestAnimationFrame(tick); const dt = Math.max(0, Math.min(0.05, (t - last) / 1000)); last = t;
   if (round) { round.step(dt); audio.update(round.view, round.economy, dt); if (round.view && round.economy) { shown += dt; if (shown > 0.25) { shown = 0; $('round').textContent = `Stop (${Math.max(0, Math.ceil(round.duration - (round.t = (round.t || 0) + 0.25)))} s left)`; } } if (round && round.t > round.duration + 2) endRound(); }
   else {
-    const f = frameOf({ prog: +sliders.prog.value, movingPieces: +sliders.movingPieces.value }); for (const k in sliders) f[k] = +sliders[k].value; if (blowing) f.blowing = 1; if (jetting) f.jet = 1; f.aloft = f.height / 650; f.wash = Math.max(0, 1 - f.height / 320); if (f.pawNear) f.pawWalked = 60 * dt;
+    const f = frameOf({ prog: +sliders.prog.value, movingPieces: +sliders.movingPieces.value }); for (const k in sliders) f[k] = +sliders[k].value; if (blowing) f.blowing = 1; if (jetting) f.jet = 1; if (gusting) f.gust = 1; f.aloft = f.height / 650; f.wash = Math.max(0, 1 - f.height / 320); if (f.pawNear) f.pawWalked = 60 * dt;
     if (stream) { stream.owed += stream.rate * dt; while (stream.owed >= 1 && stream.left) { stream.owed--; stream.left--; const organic = Math.random() < 0.45; f.events.push(ev('banked', { organic, litter: organic ? 0 : 1 })); } if (!stream.left) stream = null; }
     audio.run(f, dt);
   }

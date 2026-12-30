@@ -16,6 +16,16 @@ const JET = { air: 12, ground: 15, lit: 0.3, out: 0.08, rest: 0.4, spark: 0.04, 
 const JET_JUMP = { height: 60, fuel: 0.1, landings: 1 };     // more than this in one frame is a load, a reset or a new tank, not flying
 const HEAR = { paws: 520, nap: 300 };      // cm at which a hedgehog walking, or asleep, falls silent
 const CONE_LOOKS = 700;                    // pieces looked at, at most, to guess how many the blower has in its cone
+// The pulse. full: pieces thrown at which it sounds its strongest. slack: s; a wait that ends from more than this (on top of the frame) was
+// cut short by a load or a reset, not lived through
+const PULSE = { full: 120, slack: 0.25 };
+// The gust. deep: a charge below this share, once full again, is worth a cue. last: s; with less air than this left the stream is running out.
+// slack: s, as the pulse's: a charge that fills faster than it can was loaded or bought, not lived through
+const GUST = { deep: 0.5, last: 0.5, slack: 0.25 };
+// Lockers and notice boards. hand: cm; a locker opened, or ivy planted, from further off than this was not done by the player but loaded. sown: growth
+// up to which ivy counts as planted just now; ripe: growth from which it can get to 1 by growing. locker, ivy, note, growing: cm at which each falls
+// silent, and least: a clear note is never quieter than this. scatter: cm; pieces that lie this much elsewhere are a new scatter, which only a load makes
+const FOUND = { hand: 320, sown: 0.02, ripe: 0.95, locker: 1200, ivy: 1200, note: 1800, least: 0.35, growing: 300, scatter: 110 };
 const INDOOR = { follow: 0.5 };            // s: how quickly the foul air is felt when the player walks into another room
 const NAP = 0;                             // view.helpers.state: asleep
 const clamp01 = v => (v < 0 ? 0 : v > 1 ? 1 : v);
@@ -27,7 +37,7 @@ export function createDirector({ levels = gameLevels, goal = sim.GOAL, gate = ()
   const lastPlanted = [0, 0, 0], levelIds = Object.keys(levels);
   const pool = [];
   const frame = {
-    events: [],                            // { type, strength, litter, organic, kind, afterFlick, pan }
+    events: [],                            // { type, strength, litter, organic, rare, kind, afterFlick, pan }
     pushSpeed: 0, walkSpeed: 0,            // cm/s
     load: 0, suction: 0, prog: 0,          // 0..1
     movingPieces: 0,                       // estimate for the whole clearing
@@ -40,19 +50,24 @@ export function createDirector({ levels = gameLevels, goal = sim.GOAL, gate = ()
     napNear: 0, napPan: 0,                 // the same for one asleep
     jet: 0, height: 0, climb: 0,           // the jetpack: its jets 0 … 1; the feet above the ground, cm; cm/s, negative when falling
     indoor: false, room: 0, foul: 0,       // indoors: which room the player is in (0: the corridor and the doorways), and its air, 0 clear … 1 thick with fumes, eased
+    gust: 0, gustPower: 1, gustHit: 0, gustEnd: 0,       // the gust: 1 while it blows; its air's speed, 1 before upgrades; pieces in its fan; 0 air enough … 1 the last of it
+    ivyNear: 0, ivyPan: 0,                 // the nearest soot ivy that is growing right now: 1 close by … 0 out of earshot
     aloft: 0, wash: 0,                     // how near the ceiling, 0 … 1; how near the ground the jets blow at: 1 on it … 0 out of reach
   };
   const lastPhase = new Float32Array(16);
   let lastTool = 0, lastGhost = -1, lastGate = false, lastQuarter = 0, lastHelped = 0, lastBurrows = 0;
   let jetOwned = false, jetHeight = 0, jetClimb = 0, jetFuel = 1, landings = 0, lit = false, flying = false, thirsty = false, sinceLit = 9;
   let pots = 0, roomEvents = 0;
+  const lastOpen = [], lastIvy = [];
+  let uranium = 0, pulseOwned = false, pulses = 0, pulseWait = 0;
+  let gustOwned = false, gusts = 0, gustDries = 0, gustRefusals = 0, gustCharge = 1, drained = false;
   let fresh = true, sampled = 0, lastNF = 0, lastN = 0;
   let binned = 0, scrap = 0, organic = 0, levelSum = 0, round = 0, restoration = 0, cleared = false, won = false, message = '';
   let px = 0, py = 0, hx = 0, hy = 0, down = false, thrust = 0;
 
   function emit(type) {
     const n = frame.events.length, e = pool[n] || (pool[n] = {});
-    e.type = type; e.strength = 1; e.litter = -1; e.organic = false; e.kind = -1; e.afterFlick = false; e.pan = 0;
+    e.type = type; e.strength = 1; e.litter = -1; e.organic = false; e.rare = false; e.kind = -1; e.afterFlick = false; e.pan = 0;
     frame.events.push(e); return e;
   }
   const sumLevels = () => { let s = 0; for (const id of levelIds) s += levels[id]; return s; };
@@ -74,18 +89,19 @@ export function createDirector({ levels = gameLevels, goal = sim.GOAL, gate = ()
   // One event per swallowed piece. The count comes from `binned`; the types from the falling pieces that were not
   // falling last frame (the list is reordered as pieces land, so its tail is not a safe place to look).
   function bankedEvents(view, economy) {
-    let left = economy.binned - binned, gain = 0;
+    let left = economy.binned - binned, gain = 0, rare = Math.max(0, (economy.uranium || 0) - uranium);      // rare: pieces for the third purse still to be named
     if (left <= 0) return 0;
     matched.fill(0, 0, lastNF);
     for (let i = view.NF - 1; i >= 0 && left > 0; i--) {
       const s = view.FSH[i]; let old = false;
       for (let j = 0; j < lastNF; j++) if (!matched[j] && lastFSH[j] === s) { matched[j] = 1; old = true; break; }
       if (old) continue;
-      const e = emit('banked'); e.litter = Math.min(TYPES.length - 1, s | 0); e.organic = !!TYPES[e.litter].organic; left--;
-      if (!e.organic) gain += TYPES[e.litter].coin;
+      const e = emit('banked'); e.litter = Math.min(TYPES.length - 1, s | 0); e.organic = !!TYPES[e.litter].organic; e.rare = !!TYPES[e.litter].rare; left--;
+      if (e.rare) rare--; else if (!e.organic) gain += TYPES[e.litter].coin;
     }
     while (left-- > 0) {                   // not identifiable: go by which purse filled
-      const e = emit('banked'); e.organic = economy.organic > organic; e.litter = e.organic ? 0 : 1;
+      const e = emit('banked'); if (rare > 0) { rare--; e.rare = true; e.litter = TYPES.findIndex(T => T.rare); continue; }
+      e.organic = economy.organic > organic; e.litter = e.organic ? 0 : 1;
       if (!e.organic) gain += 1;
     }
     return gain;
@@ -128,6 +144,49 @@ export function createDirector({ levels = gameLevels, goal = sim.GOAL, gate = ()
     rememberJet(j);
   }
 
+  function rememberPulse(view, economy) { const P = view.pulse; uranium = economy.uranium || 0; pulseOwned = !!P && P.owned; pulses = P ? P.count : 0; pulseWait = P ? P.wait : 0; }
+  function pulseEvents(view, economy, dt) {
+    const P = view.pulse; if (!P || !P.owned) return;
+    if (!pulseOwned) { if ((economy.uranium || 0) < uranium) emit('pulse-bought'); return; }      // paid for: not a load
+    if (P.count === pulses && pulseWait > 0 && P.wait <= 0 && pulseWait <= dt + PULSE.slack) emit('pulse-ready');
+  }
+
+  function gustNow(g) {                    // the continuous part
+    frame.gust = g && g.owned && g.on ? 1 : 0; frame.gustPower = g ? g.power : 1; frame.gustHit = frame.gust ? g.hit : 0; frame.gustEnd = frame.gust ? clamp01(1 - g.left / GUST.last) : 0;
+  }
+  function rememberGust(g) {               // drained: it was used deeply since it was last full
+    const charge = g ? g.charge : 1; drained = !!g && g.owned && charge < 1 && (charge < GUST.deep || drained);
+    gustOwned = !!g && g.owned; gusts = g ? g.count : 0; gustDries = g ? g.dry : 0; gustRefusals = g ? g.refused : 0; gustCharge = charge;
+  }
+  function gustCounts(g) { if (!g) return; if (g.count > gusts) emit('gust-start'); if (g.dry > gustDries) emit('gust-dry'); if (g.refused > gustRefusals) emit('gust-refused'); }      // never loaded or reset, so a jump does not hide them
+  function gustEvents(view, economy, dt) {
+    const g = view.gust; if (!g || !g.owned) return;
+    if (!gustOwned) { if ((economy.uranium || 0) < uranium && !scattered(view)) emit('gust-bought'); return; }      // paid for: not a load
+    if (drained && g.charge >= 1 && (1 - gustCharge) * g.refill <= dt + GUST.slack && sumLevels() <= levelSum && !scattered(view)) emit('gust-full');      // an upgrade fills it too, and has a cue of its own
+  }
+
+  // Lockers and boards. The first frame and a jump never get here; what looks loaded all the same is taken as found
+  function rememberFound(B) {
+    const L = B && B.lockers || [], N = B && B.boards || []; lastOpen.length = L.length; lastIvy.length = N.length;
+    for (let i = 0; i < L.length; i++) lastOpen[i] = L[i].open; for (let i = 0; i < N.length; i++) lastIvy[i] = N[i].ivy;
+  }
+  function scattered(view) {
+    const n = Math.min(sampled, view.N, 24); let moved = 0; for (let i = 0; i < n; i++) if (Math.hypot(view.X[i] - lastX[i], view.Y[i] - lastY[i]) > FOUND.scatter) moved++;
+    return n > 0 && moved > n / 2;
+  }
+  function cueAt(type, p, o, reach, least) { const dx = o.x - p.x, dy = o.y - p.y, d = Math.hypot(dx, dy), e = emit(type); e.strength = Math.max(least, loudness(d, reach)); e.pan = side(p, dx, dy, d) * 0.7; return e; }
+  function foundEvents(view) {
+    const p = view.player, L = view.building && view.building.lockers || [], N = view.building && view.building.boards || [], near = o => Math.hypot(o.x - p.x, o.y - p.y) < FOUND.hand;
+    let opened = -1, sown = -1, changes = 0, bd = FOUND.growing; frame.ivyNear = 0;
+    for (let i = 0; i < L.length; i++) if (L[i].open !== lastOpen[i]) { changes++; if (L[i].open && near(L[i])) opened = i; }
+    for (let i = 0; i < N.length; i++) {
+      const g = N[i].ivy, was = lastIvy[i]; if (was < 0 && g >= 0) { changes++; if (g <= FOUND.sown && near(N[i])) sown = i; }
+      if (was >= 0 && g > was && g < 1) { const dx = N[i].x - p.x, dy = N[i].y - p.y, d = Math.hypot(dx, dy); if (d < bd) { bd = d; frame.ivyNear = loudness(d, FOUND.growing); frame.ivyPan = side(p, dx, dy, d); } }
+    }
+    if (changes === 1 && (opened >= 0 || sown >= 0) && !scattered(view)) { if (opened >= 0) cueAt('locker-open', p, L[opened], FOUND.locker, 0).kind = L[opened].lock ? 1 : 0; else cueAt('ivy-planted', p, N[sown], FOUND.ivy, 0); }      // the player does one thing at a time; kind: 1 it had a lock, 0 it is the player's own
+    for (let i = 0; i < N.length; i++) if (N[i].readable && lastIvy[i] < 1 && lastIvy[i] >= FOUND.ripe && !scattered(view)) cueAt('note-clear', p, N[i], FOUND.note, FOUND.least);
+  }
+
   function roomAt(rooms, x, y) { for (let r = 1; r < rooms.length; r++) { const R = rooms[r]; if (x >= R.x0 && x <= R.x1 && y >= R.y0 && y <= R.y1) return r; } return 0; }
   function breathe(view, dt) {             // dt null: as found
     const B = view.building; frame.indoor = !!B; if (!B) { frame.room = frame.foul = 0; return; }
@@ -137,6 +196,7 @@ export function createDirector({ levels = gameLevels, goal = sim.GOAL, gate = ()
   }
 
   function remember(view, economy, headX, headY) {
+    rememberPulse(view, economy); rememberGust(view.gust); rememberFound(view.building);
     lastTool = toolOf(view); lastGhost = ghostOf(view); lastGate = !!gate(); lastQuarter = quarterOf(economy);
     pots = economy.pots || 0; roomEvents = view.building ? view.building.events : 0; lastHelped = helped(); lastBurrows = view.helpers ? view.helpers.n : 0;
     for (let i = 0; i < lastBurrows; i++) lastPhase[i] = view.helpers.phase[i];
@@ -161,22 +221,26 @@ export function createDirector({ levels = gameLevels, goal = sim.GOAL, gate = ()
     frame.suctionPan = cd > 1 ? (cx * Math.sin(p.yaw) - cy * Math.cos(p.yaw)) / cd : 0;   // the player's right is (sin yaw, -cos yaw)
 
     frame.x = p.x; frame.y = p.y; frame.yaw = p.yaw; frame.blowing = clamp01(view.blowing || 0); frame.blowPower = view.blower ? view.blower.power : 1;
-    frame.blownPieces = frame.blowing > 0.05 ? cone(view, fx, fy) : 0; listen(view); jetNow(view);
+    frame.blownPieces = frame.blowing > 0.05 ? cone(view, fx, fy) : 0; listen(view); jetNow(view); gustNow(view.gust);
     const inAir = frame.height > JET.air; if (inAir) frame.blowing = frame.blownPieces = 0;
 
     // A room swept clean. The sim's own count never moves on a load, so it is heard even when so much went at once that the rest looks like one
     const swept = !fresh && !!view.building && view.building.events > roomEvents;
+    const pulsed = !fresh && !!view.pulse && view.pulse.count > pulses, blast = () => { emit('pulse').strength = clamp01(view.pulse.hit / PULSE.full); };      // likewise: the count is never loaded or reset
+    const blown = !fresh; if (fresh) drained = false;
     if (fresh || jumped(view, economy, dt)) {                // shown as found
-      fresh = false; frame.pushSpeed = frame.walkSpeed = frame.movingPieces = 0; frame.movingMix.fill(0);
-      breathe(view, null); jetAsFound(view.jet); remember(view, economy, headX, headY); if (swept) emit('room-clean').kind = view.building.done; return frame;
+      if (blown) gustCounts(view.gust); fresh = false; frame.pushSpeed = frame.walkSpeed = frame.movingPieces = 0; frame.movingMix.fill(0); frame.ivyNear = 0;
+      breathe(view, null); jetAsFound(view.jet); remember(view, economy, headX, headY); if (swept) emit('room-clean').kind = view.building.done; if (pulsed) blast(); return frame;
     }
 
     breathe(view, dt); if (swept) emit('room-clean').kind = view.building.done;      // kind: rooms clean so far
     if (economy.round > round) emit('mess-arrived');
     else {
       const gain = bankedEvents(view, economy);
-      if (sumLevels() > levelSum && (economy.scrap < scrap + gain || economy.organic < organic)) emit('bought');      // hedgehogs' lessons cost organic matter
+      const learned = view.pulse && view.pulse.owned && !pulseOwned || view.gust && view.gust.owned && !gustOwned;      // these have cues of their own
+      if (!learned && sumLevels() > levelSum && (economy.scrap < scrap + gain || economy.organic < organic || (economy.uranium || 0) < uranium)) emit('bought');      // hedgehogs' lessons cost organic matter, the upgrades of the pulse and the gust uranium
     }
+    if (pulsed) blast(); pulseEvents(view, economy, dt); gustCounts(view.gust); gustEvents(view, economy, dt); foundEvents(view);
     if (view.building) { if (economy.pots > pots) emit('potted'); }
     else for (let k = 0; k < PLANTS.length; k++) if (economy.planted[k] > lastPlanted[k]) emit('planted').kind = k;
     if (economy.message && economy.message !== message) emit('refused');

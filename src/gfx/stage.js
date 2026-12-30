@@ -14,8 +14,9 @@ const OUTDOOR = ['sky', 'ground', 'flora', 'props', 'fence', 'trees', 'plants', 
 // LESS, so it still loses such ties.) Litter needs the ground in place, because its contact shadows are blended onto it.
 const OUTDOOR_OPAQUE = ['flora', 'props', 'fence', 'trees', 'plants', 'collector', 'landmarks', 'ground', 'litter', 'broom', 'sky'];
 // Indoors (building.js says so) one part draws the floor, walls, ceiling, pots and the air; nothing of the clearing is built.
-export const PARTS = building ? ['building', 'collector', 'litter', 'broom', 'fx'] : OUTDOOR;
-const OPAQUE = building ? ['collector', 'building', 'litter', 'broom'] : OUTDOOR_OPAQUE;
+// The pulse and the gust belong to the pyramid (the grid plans) alone, and so does the vista: the world outside its windows, drawn last like the sky.
+export const PARTS = building ? ['building', 'collector', 'litter', 'broom', 'fx', ...(building.kind === 'grid' ? ['pulse', 'gust', 'vista'] : [])] : OUTDOOR;
+const OPAQUE = building ? ['collector', 'building', 'litter', 'broom', ...(building.kind === 'grid' ? ['gust'] : [])] : OUTDOOR_OPAQUE;
 
 export async function createStage(canvas, { look, layout, quality, strict = false, timing = false }) {      // quality: a row of quality.js; timing: measure GPU time now and then
   const gl = getContext(canvas), format = sceneFormat(gl);

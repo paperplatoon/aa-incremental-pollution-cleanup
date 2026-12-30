@@ -156,7 +156,7 @@ for (const [n, L] of Object.entries(SOUND.music.levels)) test(`music of level ${
   assert.ok(count[0] <= 3.5 && count[0.3] < count[0.6] && count[0.6] < count[1] && count[1] < 26, JSON.stringify(count));      // notes in 8 bars: grows, never busy
 });
 
-test('every cue the director can give has a limit on its voices', () => { for (const name of ['tool-swap', 'gate-prompt', 'leaving', 'arrived', 'ghost', 'milestone', 'wiping', 'dug', 'helper-banked', 'paw', 'sniff', 'snore', 'motif', 'pad', 'jet-ignite', 'landing', 'touch-down', 'jet-dry', 'jet-full', 'room-clean', 'potted', 'tick', 'breath']) assert.ok(SOUND.voices[name] > 0, name); });
+test('every cue the director can give has a limit on its voices', () => { for (const name of ['tool-swap', 'gate-prompt', 'leaving', 'arrived', 'ghost', 'milestone', 'wiping', 'dug', 'helper-banked', 'paw', 'sniff', 'snore', 'motif', 'pad', 'jet-ignite', 'landing', 'touch-down', 'jet-dry', 'jet-full', 'room-clean', 'potted', 'tick', 'breath', 'banked-rare', 'pulse', 'pulse-ready', 'pulse-bought', 'gust-start', 'gust-dry', 'gust-refused', 'gust-full', 'gust-bought', 'locker-open', 'locker-wrong', 'wheel-tick', 'ivy-planted', 'note-clear', 'ivy-rustle']) assert.ok(SOUND.voices[name] > 0, name); });
 
 // The jetpack. The sim refuels on the ground only; heights in cm, fuel in seconds of thrust.
 const jets = seen => names(seen).filter(n => /^jet|^landing|^touch/.test(n));
@@ -208,12 +208,12 @@ test('a view without a jetpack, from an older save or test, is tolerated', () =>
 
 // The office. The sim is one level's for as long as it lives, so these run in a process of their own (as in levels.test.mjs).
 // fn gets h: { sim, view, economy, director(), run(d, frames) → [names of the events], frame(d) → the director's frame, stand(room) }
-function inOffice(fn) {
+function inOffice(fn, level = 5) {
   const at = f => JSON.stringify(new URL(`../src/${f}.js`, import.meta.url).href);
-  const code = `globalThis.location = { search: '?level=5' }; const sim = await import(${at('sim')}), { createDirector } = await import(${at('audio/director')}), { view, economy } = sim; let tick = 0;
+  const code = `globalThis.location = { search: '?level=${level}' }; const sim = await import(${at('sim')}), { createDirector } = await import(${at('audio/director')}), { view, economy } = sim; let tick = 0;
     const frame = (d, dt = 1 / 60) => { sim.step(2); sim.step(1); sim.collect(dt); sim.updatePlants(dt); sim.updateGround(dt); sim.updateFalling(dt); sim.easeVisuals(); if (++tick % 12 === 0) sim.checkCleared(); return d.update(view, economy, dt); };
     const h = { sim, view, economy, frame, director: () => createDirector(), run(d, n) { const seen = []; for (let k = 0; k < n; k++) for (const e of frame(d).events) seen.push(e.type); return seen; }, stand(r) { const R = view.building.rooms[r]; sim.set({ x: (R.x0 + R.x1) / 2, y: (R.y0 + R.y1) / 2 }); } };
-    sim.seedRandom(7); sim.restart(); sim.set({ keys: [], acting: false }); h.stand(1); console.log(JSON.stringify(await (${fn})(h)));`;
+    sim.seedRandom(7); sim.restart(); sim.set({ keys: [], acting: false }); if (view.building.rooms[1]) h.stand(1); console.log(JSON.stringify(await (${fn})(h)));`;
   const r = spawnSync(process.execPath, ['--input-type=module', '-e', code], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout);
 }
@@ -266,4 +266,120 @@ test('office: vacuuming and firing never make the meter fall, which would look l
 test('outdoors nothing of the office is heard', () => {
   const d = fresh(); assert.equal(view.building, null); const f = frame(d); assert.deepEqual([f.indoor, f.room, f.foul], [false, 0, 0]);
   sim.set({ x: 200, y: 500, organic: 100 }); run(d, 2); assert.equal(sim.plant(0), true); assert.deepEqual(names(run(d, 30)), ['planted']);
+});
+
+// The pyramid: the pulse and uranium
+const inPyramid = (fn, floor = 6) => inOffice(fn, floor);
+
+test('pyramid: the pulse is heard once when it goes off, by how much it threw, and once more when it is ready again', () => {
+  const r = inPyramid(({ sim, view, director, run, frame }) => {
+    const d = director(), cues = n => { const seen = []; for (let k = 0; k < n; k++) for (const e of frame(d).events) if (/^pulse/.test(e.type)) seen.push([e.type, e.strength, k]); return seen; }, out = {};
+    run(d, 5); sim.set({ lvl: { pulse: 1 } }); out.staged = cues(30); sim.set({ x: 200, y: 200 }); run(d, 2);
+    sim.set({ pulse: 1 }); out.hit = view.pulse.hit; out.fired = cues(60); out.waiting = cues(60 * 18); out.ready = cues(60 * 3); out.after = cues(120);
+    sim.set({ pieces: [[600, 600, 0]] }); run(d, 2); sim.set({ pulse: 1 }); out.none = [view.pulse.hit, cues(1)]; return out; });
+  assert.deepEqual(r.staged, []); assert.deepEqual(r.fired, [['pulse', Math.min(1, r.hit / 120), 0]]); assert.ok(r.hit > 20); assert.deepEqual(r.waiting, []);
+  assert.equal(r.ready.length, 1); assert.equal(r.ready[0][0], 'pulse-ready'); assert.ok(Math.abs(60 + 1080 + r.ready[0][2] - 1200) <= 2, `frame ${r.ready[0][2]}`); assert.deepEqual(r.after, []); assert.deepEqual(r.none, [0, [['pulse', 0, 0]]]);
+});
+
+test('pyramid: a load or a restart while the pulse recharges is silent, and so is the first frame', () => {
+  const r = inPyramid(({ sim, director, run }) => {
+    let d = director(); const out = {}, pulses = seen => seen.filter(n => /^pulse/.test(n)), fire = () => { sim.restart(); run(d, 2); sim.set({ lvl: { pulse: 1 } }); run(d, 2); sim.set({ pulse: 1 }); return pulses(run(d, 30)); };
+    out.fired = fire(); const kept = JSON.parse(JSON.stringify(sim.snapshot())); sim.restore(kept); out.restored = pulses(run(d, 60)); out.again = fire(); sim.restart(); out.restarted = pulses(run(d, 60));
+    fire(); d = director(); out.first = pulses(run(d, 60)); return out; });
+  assert.deepEqual(r, { fired: ['pulse'], restored: [], again: ['pulse'], restarted: [], first: [] });
+});
+
+test('pyramid: building the pulse has a cue of its own, its upgrades the usual one', () => {
+  const r = inPyramid(({ sim, director, run }) => { const d = director(); sim.set({ uranium: 100 }); run(d, 5); const out = [sim.stationBuy(0, 'pulse'), run(d, 60)]; return [...out, sim.stationBuy(0, 'pulseRange'), run(d, 60)]; }, 7);
+  assert.deepEqual(r, [true, ['pulse-bought'], true, ['bought']]);
+});
+
+// The gust. cues(d, n): [type, frame] of the gust's own events in n frames
+const GUST_KIT = `const gusty = seen => seen.filter(n => /^gust/.test(n)), cues = (d, n) => { const seen = []; for (let k = 0; k < n; k++) for (const e of frame(d).events) if (/^gust/.test(e.type)) seen.push([e.type, k]); return seen; },
+  ready = () => { sim.restart(); sim.set({ gust: false, lvl: { gust: 1 }, x: 200, y: 200 }); const d = director(); run(d, 5); return d; }, hold = on => sim.set({ gust: on });`;
+const inGust = (fn, floor) => inPyramid(`h => { const { sim, view, economy, director, run, frame } = h; ${GUST_KIT} return (${fn})(); }`, floor);
+
+test('pyramid: the gust is heard once per start and its stream follows the key; it runs dry once, is refused once per empty press', () => {
+  const r = inGust(`() => { const d = ready(), out = { idle: frame(d).gust };
+    hold(true); let f = frame(d); out.begun = [f.gust, f.gustEnd, f.events.map(e => e.type)]; out.held = cues(d, 60); out.on = frame(d).gust; hold(false); out.off = [frame(d).gust, cues(d, 30)];
+    hold(true); out.again = cues(d, 30); f = frame(d); out.hit = [f.gustHit === view.gust.hit, f.gustPower]; const ends = []; out.dry = []; for (let k = 0; k < 240; k++) { f = frame(d); if (f.gust) ends.push(f.gustEnd); for (const e of f.events) if (/^gust/.test(e.type)) out.dry.push(e.type); }
+    out.ends = [ends.filter(v => v > 0).length, ends.at(-1), ends.every((v, k) => !k || v >= ends[k - 1])]; out.silent = [frame(d).gust, cues(d, 240)]; hold(false); run(d, 2);
+    sim.set({ gustLeft: 0.2 }); run(d, 1); out.refused = []; for (let k = 0; k < 2; k++) { hold(true); out.refused.push(cues(d, 10), frame(d).gust); hold(false); run(d, 2); } return out; }`);
+  assert.equal(r.idle, 0); assert.deepEqual(r.begun, [1, 0, ['gust-start']]); assert.deepEqual(r.held, []); assert.equal(r.on, 1); assert.deepEqual(r.off, [0, []]);
+  assert.deepEqual(r.again, [['gust-start', 0]]); assert.deepEqual(r.hit, [true, 1]); assert.deepEqual(r.dry, ['gust-dry']); assert.ok(Math.abs(r.ends[0] - 30) <= 2 && r.ends[1] > 0.9 && r.ends[2], `the last half second: ${r.ends}`);
+  assert.deepEqual(r.silent, [0, []], 'the key is still down'); assert.deepEqual(r.refused, [[['gust-refused', 0]], 0, [['gust-refused', 0]], 0]);
+});
+
+test('pyramid: the gust is heard full again once after a deep use, also with the key still down, and never after a short puff', () => {
+  const r = inGust(`() => { const d = ready(), out = {}, full = () => { let n = 0; const seen = []; while (view.gust.charge < 1 && n++ < 1000) seen.push(...cues(d, 1).map(e => e[0])); return [n > 60, seen]; };
+    hold(true); run(d, 60); hold(false); out.puff = [full(), cues(d, 60)]; hold(true); run(d, 150); hold(false); out.deep = [full(), cues(d, 300)];
+    hold(true); run(d, 150); hold(false); run(d, 30); hold(true); run(d, 6); hold(false); out.twice = [full(), cues(d, 60)]; hold(true); run(d, 260); out.held = [full(), cues(d, 60)]; hold(false); return out; }`);
+  assert.deepEqual(r, { puff: [[true, []], []], deep: [[true, ['gust-full']], []], twice: [[true, ['gust-full']], []], held: [[true, ['gust-full']], []] });
+});
+
+test('pyramid: a load or a restart while the gust blows or recharges is silent, and so is the first frame', () => {
+  const r = inGust(`() => { const out = {}, copy = () => JSON.parse(JSON.stringify(sim.snapshot()));
+    for (const [name, on, blow] of [['blowing', true, 60], ['blowing deep', true, 180], ['recharging', false, 180], ['nearly full', false, 180]]) {
+      const begin = () => { const d = ready(); hold(true); run(d, blow); hold(on); if (name === 'nearly full') while ((1 - view.gust.charge) * view.gust.refill > 0.1) frame(d); else run(d, 5); return d; };
+      let d = begin(); out[name + ' was'] = view.gust.on; const kept = copy(); hold(false); sim.restore(kept); out[name + ' restored'] = gusty(run(d, 900)); out[name + ' off'] = frame(d).gust;
+      d = begin(); sim.restart(); out[name + ' restarted'] = gusty(run(d, 900)); begin(); d = director(); out[name + ' first'] = gusty(run(d, 1)); hold(false); }
+    return out; }`);
+  assert.deepEqual([r['blowing was'], r['blowing deep was'], r['recharging was']], [true, true, false]); for (const [name, seen] of Object.entries(r)) if (/restored|restarted|first/.test(name)) assert.deepEqual(seen, [], name); else if (/off/.test(name)) assert.equal(seen, 0, name);
+});
+
+test('pyramid: building the gust has a cue of its own, its upgrades the usual one, also when they fill a charge that was used deeply', () => {
+  const r = inGust(`() => { const d = director(); sim.set({ uranium: 100, organic: 0 }); run(d, 5); const out = [sim.stationBuy(0, 'gust'), run(d, 60)]; for (const id of ['gustTime', 'gustPower', 'gustReach', 'gustCharge']) out.push(sim.stationBuy(0, id), run(d, 60));
+    for (const wait of [1, 0]) { hold(true); run(d, 210); hold(false); run(d, 2); if (wait) while ((1 - view.gust.charge) * view.gust.refill > 0.1) frame(d); out.push(sim.stationBuy(0, 'gustPower'), run(d, 60)); } return out; }`, 7);
+  assert.deepEqual(r, [true, ['gust-bought'], true, ['bought'], true, ['bought'], true, ['bought'], true, ['bought'], true, ['bought'], true, ['bought']]);
+});
+
+test('a view without a gust, from an older save or test, is tolerated', () => {
+  const d = fresh(), old = Object.defineProperties({}, { ...Object.getOwnPropertyDescriptors(view), gust: { value: undefined } });
+  for (let k = 0; k < 5; k++) { const f = d.update(old, economy, 1 / 60); assert.deepEqual([f.gust, f.gustPower, f.gustHit, f.gustEnd, f.events.length], [0, 1, 0, 0, 0]); }
+});
+
+test('pyramid: a swallowed uranium piece is told from the others', () => {
+  const r = inPyramid(({ sim, view, economy, director, frame }) => {
+    const S = view.building.slits, k = Array.from(S.open).indexOf(1), at = (off, out, t) => [S.X[k] + S.NX[k] * out - S.NY[k] * off, S.Y[k] + S.NY[k] * out + S.NX[k] * off, t]; const d = director(); sim.set({ x: 500, y: 500, pieces: [1, 2, 3, 4, 5].map(i => [100 * i, 100, 0]) }); frame(d);      // so few left: restored at once, a jump
+    sim.set({ pieces: [at(-20, 12, 4), at(0, 12, 1), at(20, 12, 0), at(-8, 26, 4), [100, 100, 0]] });
+    const seen = [], was = [economy.uranium, economy.binned]; for (let n = 0; n < 400; n++) for (const e of frame(d).events) if (e.type === 'banked') seen.push([e.litter, e.rare, e.organic]); return { k, seen, uranium: economy.uranium - was[0], binned: economy.binned - was[1] }; });
+  assert.ok(r.k >= 0); assert.equal(r.seen.length, r.binned); assert.equal(r.uranium, 2, JSON.stringify(r)); assert.deepEqual(r.seen.filter(e => e[1]), [[4, true, false], [4, true, false]]); assert.ok(r.seen.length >= 3 && r.seen.every(e => e[1] === (e[0] === 4)));
+});
+
+test('outdoors the last litter type is no rarity', () => {
+  const d = fresh(); sim.set({ pieces: [[view.col.x + 5, view.col.y, 4], [1400, 100, 0]] }); run(d, 1); const seen = run(d, 120).filter(e => e.type === 'banked'); assert.deepEqual(seen.map(e => [e.litter, e.rare]), [[4, false]]);
+});
+
+// The pyramid: lockers and notice boards. own, coded: STALLS numbers, as the page's menu passes them; at(o): stand before it
+const FOUND_KIT = `const B = view.building, first = B.stations.length + B.shelves.length, board = first + B.lockers.length, clean = () => sim.set({ poll: B.rooms.map(() => 0) }), found = seen => seen.filter(n => /^(locker|ivy|note)/.test(n)),
+  at = (o, off = 80) => { const d = (o.depth || 0) + off; sim.set({ x: o.x + o.nx * d, y: o.y + o.ny * d, yaw: Math.atan2(-o.ny, -o.nx) }); }, cues = (d, n) => { const seen = []; for (let k = 0; k < n; k++) for (const e of frame(d).events) if (/^(locker|ivy|note)/.test(e.type)) seen.push([e.type, e.kind, e.strength, e.pan]); return seen; };`;
+const inFound = (fn, floor) => inPyramid(`h => { const { sim, view, economy, director, run, frame } = h; ${FOUND_KIT} return (${fn})(); }`, floor);
+
+test('pyramid: a locker is heard once when it opens, the player’s own as such; a wrong code is not the director’s to tell', () => {
+  const r = inFound(`() => { const d = director(), out = {}; at(B.lockers[1], 145); out.edge = sim.stationAt() === first + 1; run(d, 5); out.wrong = [sim.tryLocker(first + 1, '000'), cues(d, 30)]; out.right = [sim.tryLocker(first + 1, B.boards[0].code), cues(d, 120)]; out.again = [sim.tryLocker(first + 1, B.boards[0].code), cues(d, 30)];
+    at(B.lockers[0]); run(d, 5); out.own = [sim.tryLocker(first), cues(d, 60)]; return out; }`, 6);
+  assert.equal(r.edge, true, 'about as far off as a menu opens'); assert.deepEqual(r.wrong, [false, []]); assert.equal(r.right[0], true); assert.deepEqual(r.right[1].map(e => e.slice(0, 2)), [['locker-open', 1]]); assert.ok(r.right[1][0][2] > 0.7 && Math.abs(r.right[1][0][3]) < 0.1, `${r.right[1]}`);
+  assert.deepEqual(r.again, [false, []]); assert.equal(r.own[0], true); assert.deepEqual(r.own[1].map(e => e.slice(0, 2)), [['locker-open', 0]]);
+});
+
+test('pyramid: soot ivy is heard once when planted, rustles only while it grows, and its note once when it is clear', () => {
+  const r = inFound(`() => { const d = director(), b = B.boards[0], out = {}; sim.set({ organic: 100 }); at(b, 120); run(d, 5); out.bare = frame(d).ivyNear; out.planted = [sim.stationAt() === board && sim.stationBuy(board, 'ivy'), cues(d, 60)]; at(b); run(d, 2); out.dormant = [b.ivy, frame(d).ivyNear];
+    clean(); out.growing = cues(d, 600); out.near = frame(d).ivyNear; const { x, y } = view.player, away = [x + b.nx * 500, y + b.ny * 500]; sim.set({ x: away[0], y: away[1], yaw: Math.atan2(-b.ny, -b.nx) + Math.PI / 2 }); run(d, 2); out.far = frame(d).ivyNear;
+    let n = 0; out.clear = []; while (!b.readable && n++ < 900) out.clear.push(...cues(d, 1)); out.frames = n; out.after = [cues(d, 120), frame(d).ivyNear]; return out; }`, 7);
+  assert.equal(r.bare, 0); assert.equal(r.planted[0], true); assert.deepEqual(r.planted[1].map(e => e[0]), ['ivy-planted']); assert.deepEqual(r.dormant, [0, 0]); assert.deepEqual(r.growing, []); assert.ok(r.near > 0.4, `${r.near}`); assert.equal(r.far, 0);
+  assert.ok(r.frames > 500 && r.frames < 700, `${r.frames}`); assert.deepEqual(r.clear.map(e => e[0]), ['note-clear']); const [, , strength, pan] = r.clear[0]; assert.ok(strength > 0.35 && strength < 0.8, `${strength}`); assert.ok(pan > 0.5, `the player looks left of it: ${pan}`); assert.deepEqual(r.after, [[], 0]);
+});
+
+test('pyramid: lockers and ivy of a loaded game are silent: on the first frame, on a load where the player stands before a locker, and on a restart', () => {
+  const r = inFound(`() => { const out = {}, kept = (lockers, ivy) => { const s = JSON.parse(JSON.stringify(sim.snapshot())); return { ...s, place: { ...s.place, lockers, ivy } }; }; sim.restart(); const blank = kept([0, 0], [-1]);
+    for (const [name, lockers, ivy] of [['own', [1, 0], [-1]], ['both', [1, 1], [1]], ['planted', [0, 0], [0]], ['grown', [0, 0], [1]]]) {
+      sim.restore(kept(lockers, ivy)); let d = director(); out[name + ' first'] = found(run(d, 30)); sim.restore(blank); d = director(); run(d, 1); const p = view.player; const was = [p.x, p.y, economy.restoration, economy.binned];
+      sim.restore(kept(lockers, ivy)); out[name + ' unseen'] = [p.x, p.y, economy.restoration, economy.binned].join() === was.join(); out[name + ' later'] = found(run(d, 30)); sim.restart(); out[name + ' restart'] = found(run(d, 30)); }
+    out.spawn = Math.hypot(view.player.x - B.lockers[0].x, view.player.y - B.lockers[0].y); const d = director(); run(d, 2); out.rearmed = [sim.tryLocker(first), found(run(d, 30))]; return out; }`, 6);
+  assert.ok(r.spawn < 320, 'the start is within reach of the own locker, so nothing but the scatter tells a load'); for (const [name, seen] of Object.entries(r)) if (/first|later|restart/.test(name)) assert.deepEqual(seen, [], name); else if (/unseen/.test(name)) assert.equal(seen, true, `${name}: the usual signs of a load are missing`);
+  assert.deepEqual(r.rearmed, [true, ['locker-open']]);
+});
+
+test('every floor of the pyramid is indoors and has music and a sting to play', () => {
+  for (const n of [6, 7, 8, 9, 10]) { assert.equal(SOUND.places[n].indoor, true); assert.ok((SOUND.music.levels[n] || SOUND.music.levels[1]).sting.length); }
 });

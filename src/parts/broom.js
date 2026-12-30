@@ -415,7 +415,7 @@ export function createBroom({ gl, look, layout, kit }) {
 
   // ───────────── Solid parts ─────────────
   const g = builder();
-  buildBlock(g); buildHandle(g); const handsAt = g.ix.length; buildGloves(g); buildSleeve(g, 4); buildSleeve(g, 5);
+  buildBlock(g); buildHandle(g); const handsAt = g.ix.length; buildGloves(g); const sleevesAt = g.ix.length; buildSleeve(g, 4); const sleeve2At = g.ix.length; buildSleeve(g, 5);
   const solidCount = g.ix.length; buildSlab(g); const blowerAt = g.ix.length; buildBlower(g); buildBlower(g); const blowerCount = g.ix.length - blowerAt, vacAt = g.ix.length; buildVac(g); const vacCount = g.ix.length - vacAt;
   const vb = kit.buffer(new Float32Array(g.v)), at = (loc, size, offset) => ({ loc, size, buffer: vb, stride: STRIDE, offset });
   const solid = kit.mesh({ attributes: [at(0, 3, 0), at(1, 3, 3), at(2, 4, 6)], index: g.n > 65535 ? new Uint32Array(g.ix) : new Uint16Array(g.ix) });
@@ -961,15 +961,22 @@ void main(){ vec2 d = max(abs(vP) - vHalf + 1.5, 0.0); float a = 1.0 - smoothste
     for (let k = 0; k < 6 && t > 0; k++) move(i, t / 6);
   }
 
+  // Indices from … to of the solid mesh; without the lower glove and its sleeve while that hand blows the gust (gust.js draws it then).
+  let away = false;
+  function drawSolid(from, to) {
+    const b = indexType === gl.UNSIGNED_INT ? 4 : 2, span = (a, z) => { a = Math.max(a, from); z = Math.min(z, to); if (z > a) gl.drawElements(gl.TRIANGLES, z - a, indexType, a * b); };
+    if (away) { span(0, handsAt); span((handsAt + sleevesAt) / 2, sleevesAt); span(sleeve2At, to); } else span(from, to);
+  }
   function drawMachine() {               // the hands and sleeves, then the blower or the vacuum
     const b = indexType === gl.UNSIGNED_INT ? 4 : 2; gl.bindVertexArray(solid.vao);
-    gl.drawElements(gl.TRIANGLES, solidCount - handsAt, indexType, handsAt * b); gl.drawElements(gl.TRIANGLES, held === 2 ? vacCount : blowerCount, indexType, (held === 2 ? vacAt : blowerAt) * b);
+    drawSolid(handsAt, solidCount); gl.drawElements(gl.TRIANGLES, held === 2 ? vacCount : blowerCount, indexType, (held === 2 ? vacAt : blowerAt) * b);
   }
   function setSolid(pr) {
     gl.useProgram(pr.p); gl.uniformMatrix4fv(pr.u.uPart, false, parts); gl.uniform3fv(pr.u.uArm, arms); gl.uniform3fv(pr.u.uSize, size); gl.uniform3fv(pr.u.uHose, hose); gl.uniform2fv(pr.u.uPulse, pulse);
   }
   return {
     update(view, dt) {
+      away = !!view.gust && view.gust.vis > 0.001;
       const p = view.player, m = view.broom; ox = p.x; oy = p.y; oz = p.z || 0; yc = Math.cos(p.yawSim); ys = Math.sin(p.yawSim);
       gaitStep(p, dt); strokeStep(m, dt); const tool = demoTool || view.tool; swapStep(isVac(tool) ? 2 : isBlower(tool) ? 1 : 0, dt); wearsPack = held === 2 || !!view.vac && view.vac.load > 0; showAloft(view);
       if (held !== 2) { suck = fire = kickBack = 0; lastShots = -1; }
@@ -983,13 +990,13 @@ void main(){ vec2 d = max(abs(vP) - vHalf + 1.5, 0.0); float a = 1.0 - smoothste
       gl.useProgram(bodyProg.p); gl.uniform4fv(bodyProg.u.uAt, bodyAt); gl.uniform4fv(bodyProg.u.uGait, gait); gl.uniform1f(bodyProg.u.uUp, oz); gl.bindVertexArray(bodyMesh.vao); gl.drawElements(gl.TRIANGLES, wearsPack ? bg.ix.length : bodyOwn, gl.UNSIGNED_SHORT, 0);
       if (inAir) { gl.useProgram(airDepth.p); airMesh.draw(inAir); }
       setSolid(solidDepth);
-      if (held) drawMachine(); else { gl.bindVertexArray(solid.vao); gl.drawElements(gl.TRIANGLES, blowerAt, indexType, 0); }         // with the stand-in for the bristles
+      if (held) drawMachine(); else { gl.bindVertexArray(solid.vao); drawSolid(0, blowerAt); }         // with the stand-in for the bristles
     },
     drawOpaque() {
       if (inAir) { gl.useProgram(airProg.p); airMesh.draw(inAir); }
       setSolid(solidProg); gl.uniform2fv(solidProg.u.uHands, hands); gl.uniform2fv(solidProg.u.uGauge, gauge);
       if (held) return drawMachine();
-      gl.bindVertexArray(solid.vao); gl.drawElements(gl.TRIANGLES, solidCount, indexType, 0);         // all but the shadow stand-in
+      gl.bindVertexArray(solid.vao); drawSolid(0, solidCount);         // all but the shadow stand-in
       gl.useProgram(tuftProg.p); gl.uniformMatrix4fv(tuftProg.u.uHead, false, parts, 0, 16); gl.uniform3fv(tuftProg.u.uRow, rowU); gl.uniform4fv(tuftProg.u.uBend, bendU);
       tuftMesh.draw(tufts);
     },

@@ -319,7 +319,7 @@ void main(){
       for (let i = 0; i < n && news < 12; i++) {
         let old = false;
         for (let j = 0; j < lastNF; j++) if (!matched[j] && lastFSH[j] === view.FSH[i] && view.FZ[i] <= lastFZ[j]) { matched[j] = 1; old = true; break; }
-        if (!old) { news++; banked(view, view.FX[i], view.FY[i], A.bank.organicTypes.includes(view.FSH[i] | 0)); }
+        if (!old) { news++; banked(view, view.FX[i], view.FY[i], (view.types ? view.types[view.FSH[i] | 0].organic : A.bank.organicTypes.includes(view.FSH[i] | 0))); }
       }
       if (b.thrust > 0 && lastThrust === 0) flicked(view, Math.max(0, Math.round((jab - A.flick.reach) / A.flick.reachLevel)));
       if (plants.n - lastPlants <= 3) for (let i = lastPlants; i < plants.n; i++) if (plants.G[i] < 0.5) {

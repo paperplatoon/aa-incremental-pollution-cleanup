@@ -81,6 +81,85 @@ export const look = {
     bag:   { colors: [srgb(0.90, 0.92, 0.95), srgb(0.55, 0.75, 0.90), srgb(0.93, 0.80, 0.45)], lump: 0.24, ambient: 0.9, spec: 0.4 },
     apple: { skin: srgb(0.62, 0.12, 0.08), rot: srgb(0.34, 0.22, 0.08), stem: srgb(0.12, 0.08, 0.04), lump: 0.05, ambient: 0.6, spec: 0.25 },
     foam:  { color: srgb(0.96, 0.96, 0.94), pit: gain(0.80), lump: 0.20, ambient: 1.1, spec: 0 },
+    // The pyramid's third kind, in the bag's place (view.types[2].name === 'rotten orange'): peel, the dark soft patch, the pale mould on it, the stem end.
+    orange: { peel: srgb(0.93, 0.50, 0.08), rot: srgb(0.42, 0.26, 0.07), mould: srgb(0.66, 0.76, 0.66), navel: srgb(0.30, 0.34, 0.12), lump: 0.05, ambient: 0.75, spec: 0.35 },
+    // The pyramid's rare kind, in the foam's place (view.types[4].rare): a pellet that glows by itself. Gains are HDR light (bloom starts at 1.3);
+    // they do not depend on the lamps, only the smog in between takes some away.
+    uranium: {
+      body: srgb(0.10, 0.34, 0.12), ambient: 0.8, spec: 1.2,                   // the pellet as the lamps see it
+      core: srgb(0.58, 1.0, 0.42), coreGain: 2.5,                              // the middle of the disc. Keep some red and blue in it: pure green clips flat
+      edge: srgb(0.08, 0.80, 0.18), edgeGain: 0.70,                            // towards the outline
+      halo: srgb(0.16, 1.0, 0.30), haloGain: 0.45,                             // the soft light in the air round it
+      pool: srgb(0.16, 1.0, 0.30), poolGain: 0.50,                             // on the floor under it
+    },
+  },
+
+  // ───────────── The pulse (the pyramid's first special ability) ─────────────
+  // Everything is added light, in HDR; the smog takes some away with distance.
+  pulse: {
+    front: srgb(0.62, 1.0, 0.60), frontGain: 3.0,      // the leading edge on the floor
+    trail: srgb(0.14, 1.0, 0.34), trailGain: 0.9,      // the glow behind it
+    shell: srgb(0.26, 1.0, 0.44), shellGain: 3.6,      // the low dome of light that travels with the ring
+    flash: srgb(0.45, 1.0, 0.52), flashGain: 1.8,      // the burst where the player stands
+    litter: srgb(0.30, 1.0, 0.46), litterGain: 4.5,    // what the passing ring throws on the pieces
+    fade: 0.25,                                        // s for all of it to die away once the ring has reached its radius
+  },
+
+  // ───────────── The gust (the pyramid's second special ability): the left hand's blower and its air (parts/gust.js) ─────────────
+  gust: {
+    glove: srgb(0.74, 0.62, 0.45), cuff: srgb(0.07, 0.38, 0.39), stitch: srgb(0.88, 0.82, 0.68), sleeve: srgb(0.82, 0.77, 0.66),      // these repeat the broom's gloves and sleeves (ART.color in parts/broom.js): change both together
+    shell: srgb(0.85, 0.80, 0.68), band: srgb(0.06, 0.38, 0.39), tube: srgb(0.17, 0.18, 0.19), brass: srgb(0.74, 0.54, 0.27),         // the blower: cream enamel, teal band, nozzle and hose, brass; from the broom's leaf blower
+    dial: srgb(0.93, 0.89, 0.78), ink: srgb(0.16, 0.15, 0.13), needle: srgb(0.80, 0.10, 0.06),       // the gauge: its face, ticks, needle
+    dialGlow: 0.12,                                    // light of its own on the face, so that it can be read in fumes
+    ready: srgb(0.56, 1.0, 0.62), readyGain: 1.5,      // the lamp beside it when there is enough air to start
+    wait: srgb(1.0, 0.56, 0.12), waitGain: 1.7,        // and when there is not
+    lampBody: 0.3, lampEdge: 0.45,                     // the lamp: how much of its colour the room's light also shows; how much darker it is towards its edge
+    airLight: [0.20, 0.75, 1.05],                      // how the dust takes the room's light: share of the lamps', of the ambient, and the most of both
+    air: srgb(0.93, 0.92, 0.84), airGain: 1.5,         // the dust the air carries; brighter than it is, so that it shows against the fumes
+    streaks: 0.55, sheet: 0.10, billow: 0.34,          // highest opacity of the streaks, the sheet on the floor, the puffs at a wall, in thick fumes
+    clear: 1.0,                                        // share of that opacity in clear air
+    powerGain: 0.25,                                   // how much more of it for twice the power
+  },
+
+  // ───────────── The world outside the pyramid's windows (parts/vista.js) ─────────────
+  // Late afternoon above a sea of smog: cool grey-teal air, amber on the side of the low sun (+x). Linear HDR; bloom starts at 1.3, so all
+  // but the sun and the brightest lights stay below it. Directions, sizes and counts are in ART in parts/vista.js.
+  vista: {
+    air: {                                             // haze is what the horizon and everything distant fades to
+      hazeAway: srgb(0.85, 0.92, 0.92), hazeSun: srgb(1.22, 0.93, 0.67),       // away from the sun, towards it
+      sunSpread: 5.0,                                  // exponent: larger = the amber side is narrower
+      zenith: srgb(0.50, 0.68, 0.76), climb: 0.36,     // overhead; the sine of elevation over which the haze gives way to it
+      band: srgb(0.74, 0.62, 0.48), bandAmount: 0.42, bandHeight: 0.055,       // the dirty layer lying on the horizon
+      streaks: srgb(1.06, 0.96, 0.86), streakAmount: 0.38,                     // thin high cloud
+      reach: 14500,                                    // m of air at the smog's top that hide 63% of a thing; higher air is clearer
+      thick: 1.0, thickHeight: 420,                    // how much thicker the air is just above the smog, and the m over which that ends
+    },
+    sun: {
+      light: srgb(1.0, 0.68, 0.40), gain: 2.5,         // on walls that face it
+      halo: srgb(1.0, 0.66, 0.34), haloGain: 0.55, haloSize: 9.0,              // degrees
+      disc: srgb(1.0, 0.82, 0.52), discGain: 5.0,
+    },
+    ambient: { sky: srgb(0.50, 0.62, 0.68), deck: srgb(0.62, 0.56, 0.48) },    // on what faces up; on what faces down or sideways
+    smog: {                                            // the deck the towers stand in
+      lit: srgb(1.14, 0.93, 0.76), shade: srgb(0.49, 0.59, 0.65), hollow: srgb(0.36, 0.42, 0.44),
+      relief: 1.5,                                     // how strongly the billows are modelled by the sun
+      shadow: 0.52,                                    // brightness left in the shadow of the pyramid and the towers
+      glow: srgb(1.0, 0.66, 0.34), glowGain: 0.08,     // the city's lights shining up through thin places
+    },
+    towers: {
+      concrete: srgb(0.60, 0.60, 0.58), glass: srgb(0.20, 0.29, 0.33), dark: srgb(0.16, 0.19, 0.22),
+      lamp: srgb(1.0, 0.80, 0.52), lampGain: 0.85,     // lit floors and windows
+      seam: [srgb(0.45, 0.95, 1.0), srgb(1.0, 0.72, 0.40)], seamGain: 1.15,    // glowing vertical seams: two colours
+      sign: [srgb(0.95, 0.96, 0.92), srgb(1.0, 0.50, 0.32), srgb(0.36, 0.86, 0.84), srgb(1.0, 0.76, 0.34)], signInk: srgb(0.13, 0.17, 0.20), signGain: 0.95,
+    },
+    flank: {                                           // the pyramid's own slope below the window
+      concrete: srgb(0.64, 0.62, 0.58), metal: srgb(0.33, 0.35, 0.36), plaza: srgb(0.52, 0.52, 0.49), green: srgb(0.33, 0.39, 0.31),
+      glass: srgb(0.10, 0.16, 0.19), mirror: 0.42,     // unlit panes: their own colour, and how much of the sky they mirror
+      lamp: srgb(1.0, 0.74, 0.44), lampGain: 1.05,
+      reach: 780,                                      // m of air that hide 63% of it
+    },
+    lights: { beacon: srgb(1.0, 0.16, 0.10), beaconGain: 3.2, traffic: srgb(1.0, 0.93, 0.80), trafficGain: 2.4, tail: srgb(1.0, 0.34, 0.18) },
+    veil: 6.0,                                         // how much better a foul room's fumes hide the bright outside than they hide the room itself
   },
 
   // ───────────── Fence ─────────────
@@ -347,10 +426,34 @@ export const LEVEL_LOOK = {
         cabin: srgb(1.0, 0.83, 0.62), cabinGain: 1.25, cabinLamp: 1.6,                                      // the cabin's light; at its brightest on the walls; the panel in its ceiling (bloom starts at 1.3)
         pool: srgb(1.0, 0.72, 0.42), poolGain: 1.6,                                                         // the light it throws on the floor
       },
+      lockers: {                                       // the staff's steel lockers (parts/_building_lockers.js)
+        paint: srgb(0.44, 0.50, 0.55), own: srgb(0.93, 0.62, 0.13),                                         // powder coat: muted blue-grey; the player's own, janitor's yellow-orange
+        steel: srgb(0.62, 0.64, 0.64), dark: srgb(0.075, 0.08, 0.085), rust: srgb(0.42, 0.24, 0.13),
+        grime: srgb(0.20, 0.17, 0.11), grimeShare: 0.75, wear: 0.16, dent: 0.20, within: 0.35,                     // dirt from the floor up; dust all over; how much a dent turns the light; within: share of the lamps' light in the cabinet
+        gloss: { paint: 0.28, metal: 0.9, power: 34 },
+        light: srgb(1.0, 0.86, 0.62), lightGain: 1.5, docGain: 0.40, lampGain: 1.7, lampFoul: 4.0,          // the push light inside: colour; on the inside; on the paper; the light itself, in clear air and behind smog
+        glowFoul: 2.6, haloClear: 0.05, haloFoul: 0.95,                                                     // × all that light behind smog; its glow in the air, clear and foul
+        cloth: [srgb(0.25, 0.29, 0.35), srgb(0.43, 0.36, 0.26), srgb(0.36, 0.38, 0.36)], mug: [srgb(0.90, 0.88, 0.82), srgb(0.20, 0.44, 0.52), srgb(0.72, 0.28, 0.20)],
+        box: [srgb(0.70, 0.20, 0.16), srgb(0.22, 0.42, 0.34), srgb(0.24, 0.36, 0.56)], folder: srgb(0.74, 0.58, 0.34),
+        aimed: 0.28, aimedAdd: 0.025,                                                                       // how much brighter the one that is looked at gets: × and +
+      },
+      notice: {                                        // the notice boards, their soot and the ivy (the same file and _building_ivy.js)
+        cork: [srgb(0.50, 0.35, 0.21), srgb(0.74, 0.56, 0.37)], frame: srgb(0.74, 0.75, 0.75), zinc: srgb(0.60, 0.63, 0.64), soil: srgb(0.21, 0.15, 0.10),
+        soot: [srgb(0.07, 0.065, 0.06), srgb(0.21, 0.20, 0.185)],                                           // in the hollows, on the lumps
+        leaf: [srgb(0.07, 0.22, 0.11), srgb(0.17, 0.36, 0.14)], vein: srgb(0.60, 0.70, 0.48), stem: srgb(0.33, 0.29, 0.17), dormant: srgb(0.27, 0.29, 0.17),       // dormant: what the leaves fade to in foul air
+        petal: srgb(0.95, 0.93, 0.82), heart: srgb(0.90, 0.72, 0.22), leafShade: 0.38, aimed: 0.28,          // leafShade: the shade of the leaves on what is behind them
+      },
+      windows: {                                       // in the outer walls (parts/_building_windows.js); the world behind them is look.vista
+        film: [srgb(0.41, 0.36, 0.17), srgb(0.95, 0.86, 0.52)], filmGain: 1.0, filmSun: [1.25, 1.02, 0.80],      // grime with daylight behind it: where thick, where thin; brightness; × on the sun's side
+        tint: srgb(0.62, 0.74, 0.78), tintAlpha: 0.06, mirror: 0.6,                                         // clean glass: colour, how much of the view it hides; how much of the room it mirrors
+        frame: srgb(0.17, 0.18, 0.19), sill: srgb(0.80, 0.75, 0.66),
+        sky: srgb(0.84, 0.93, 1.0), skyGain: 2.2, revealGain: 1.1,                                          // daylight in a clear room: colour; at its brightest on the floor; on reveal and sill
+        sun: srgb(1.0, 0.68, 0.40), sunGain: 2.0,                                                           // the sun's patch, from windows that face it. Colour: look.vista.sun.light goes before this one
+      },
     },
   },
   // The pyramid's second floor: the same stone.
-  7: { like: 6 },
+  7: { like: 6 }, 8: { like: 6 }, 9: { like: 6 }, 10: { like: 6 },
 };
 const overlay = (base, over) => { for (const [k, v] of Object.entries(over)) if (v && typeof v === 'object' && !Array.isArray(v)) overlay(base[k] ??= {}, v); else base[k] = v; };
 function dress(n) { const { like, ...own } = LEVEL_LOOK[n]; if (like) dress(like); overlay(look, own); }

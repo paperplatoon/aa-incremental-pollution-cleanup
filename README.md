@@ -14,37 +14,93 @@ Then open http://localhost:8123/ in Chrome.
 Three games share the code, picked by the address:
 
 - `/` — the clearings: four outdoor levels in a chain
-- `/?tower` — the pyramid: indoor floors, top down. Floor n has n × n rooms round a lift
-  shaft; a floor's lift opens when nine tenths of its litter is swept (`LIFT_SHARE` in
-  `src/sim.js`). Finishing the top floor lets the player carry the collector (`E`). It has
-  its own save.
+- `/?tower` — the pyramid: five indoor floors, top down (levels 6 to 10). Each is a few rooms
+  round a lift shaft: one, then 2 × 2 alike, then rooms of different sizes, larger on the
+  whole the further down (`cols` and `rows` in `src/levels.js` are their widths and depths,
+  `coreAt` the crossing of walls the shaft stands on). A floor holds at most about 3,000
+  pieces, 12 to 13 per m² of free floor. A floor's lift opens when nine tenths of its litter is swept (`LIFT_SHARE` in
+  `src/sim.js`). There is no collector here (`noCollector` in `src/levels.js`): what is
+  swept goes down the chutes in the walls. The floor starts nearly covered in litter of four
+  round kinds (paper wads, crushed cans, rotten oranges, rotten apples), all close to one
+  size; `&fill=2&size=2.6&fresh=1` in the address tries other amounts and sizes. It has its
+  own save, in its own slot (`TOWER_SLOT` in `src/save.js`). The slot carries the pyramid's
+  generation: a save of an earlier pyramid is left where it is and not read, so whoever
+  played that one starts this one from the top.
   Nearly everything is told and done in the room itself, not on the HUD (which keeps only
   scrap, organic matter, the oxygen bank, oxygen and health, and for a couple of seconds
   after sweeping the share of the room that is left):
-  - a plant shelf on a wall of every room with three pots: look at an empty one and click
-    to plant it (10 scrap and 50 organic matter, a fixed price). Each plant makes 1 oxygen/s,
+  - a supply closet on every floor (`closet` in `src/levels.js`): a small room with sliding
+    doors that open as the player comes near. The oxygen unit, the broom's bench and a plant
+    shelf are inside. Its air is clean, the tank fills anywhere in it, and a sill keeps the
+    litter out. The loop: sweep until the tank runs low, come back to fill it, and spend;
+  - the pollution station: a plant shelf with room for three pots, in the closet (from the
+    second floor down the other rooms have one each on a wall). Its menu sells potted plants
+    (25 scrap and 125 organic matter, a fixed price); a bought plant stands on the shelf. Each plant makes 1 oxygen/s,
     which eats its room's pollution, then the next room's, then fills the oxygen bank. The
     screen above the shelf shows the room's smog, and once it is gone the oxygen made per second;
+  - lockers and notice boards (`lockers` and `boards` in `src/levels.js`, sizes in `FIT` in
+    `src/building.js`): every locker holds a document of the pyramid's story and a small reward
+    (`src/lore.js`). The player's own, in the first closet, has no lock; the others want a
+    three-digit code on a keypad (`tryLocker` in `src/sim.js`). The code is on a note under the
+    soot of a notice board in another room. Soot ivy, planted there for 40 organic matter, eats
+    the soot, but grows only while its room has no pollution: 20 s of clean air and the note can
+    be read. The code may be entered without having read it. Documents found are kept in the
+    save (`papers`) and can be read again on the pause screen, under Papers;
   - a sign over every doorway with the litter left in the room it looks into;
-  - a board over each of the lift's doors with how much is swept of what the lift asks for;
-  - the broom's bench and the console beside the oxygen unit: look at a button and click to
-    buy that upgrade (40 scrap, then 20 more each level, small steps; boots from the second
-    floor down);
+  - a board over each of the lift's doors with how much is swept of what the lift asks for.
+    The page says nothing about a locked lift; when it unlocks a note says so once, and
+    beside the open lift a prompt offers G;
+  - the workbench (broom) and the upgrades console beside the oxygen unit, and the pollution
+    station above: each is one thing to click. Click one, or press E beside
+    it, and its menu opens on the page (`#station` in `index.html`, drawn by `src/hud.js`):
+    a card per upgrade with a picture, a line on what it does, a pip per level and the
+    price (100 scrap, then 50 more each level; eight levels of each, `MAX_LEVEL` in
+    `src/sim.js`; boots from the second floor down). E, Esc or a click outside closes it;
   - a chute in the middle of every outside wall, a tenth of the wall wide: click beside one
-    to open it for 6 scrap, and from then on it pulls in and swallows litter within 120 cm
-    (`SLIT` in `src/sim.js`). The collector stands beside the lift.
+    to open it for 15 scrap, and from then on it pulls in and swallows litter within 120 cm
+    (`SLIT` in `src/sim.js`). One stands open on the top floor from the start, with no litter
+    within its reach, so nothing moves until the player does; the first on any floor is free.
+  - uranium: a rare third material (30 glowing green pieces on the top floor, `rare` per room
+    in `src/levels.js`), swept into the chutes like the rest, with a purse of its own. The
+    workbench builds the special abilities from it. The first is the pulse (25 uranium): F or
+    the right mouse button sends a ring out from the player that throws the litter it can see
+    away from them, then recharges for 20 s. From the second floor down the workbench also
+    sells a wider pulse, a stronger one and a faster recharge (10 uranium, then 5 more each
+    level). All its numbers are `PULSE` in `src/sim.js`.
+    The second is the gust (25 uranium as well: the top floor has enough for one of the two):
+    while Q is held the left hand blows a fan of air along the floor ahead, and what lies in
+    the fan takes up the speed of the air there (light pieces soonest), but not through walls.
+    A piece takes some of the wind out of what lies behind it (`lanes`, `shade`), so the air
+    digs into a heap from the front and its push on a jam stays bounded however long the fan.
+    (And `walls()` now puts back any piece that a crush has shoved across a wall in one step.)
+    It runs on a charge: 4 s of air, which fills again whenever the hand is down (12 s from
+    empty); one that ran out wants the key let go and half a second of air before it blows
+    again. From the second floor down the workbench sells a longer gust (+0.75 s), a stronger
+    one (faster air), a further one (+35 cm) and a faster recharge, priced like the pulse's.
+    All its numbers are `GUST` in `src/sim.js`; the picture is `src/parts/gust.js`. With two
+    abilities the workbench's menu has two tabs, Broom and Abilities (`tabs` in `stationMenu`;
+    Tab or the arrow keys switch, the digits 1 to 9 buy the cards in order). A menu that is
+    larger than the window is drawn smaller, whole (`drawStation` in `src/hud.js`).
+  - windows in the outside walls (`view.building.windows`), 190 cm wide from a 50 cm sill
+    nearly to the ceiling, or, where that
+    does not fit, one narrower (at least 100 cm), wherever a stretch of wall is clear of corners, chutes,
+    shelves, stations, lockers, boards and the closet (the rules are `FIT.window`).
+    The glass (`src/parts/_building_windows.js`) is caked with grime while its room is foul and
+    clears with the room's air. Outside (`src/parts/vista.js`, colours in `look.vista`): a smog
+    deck far below, megatowers baked once into a cube map at load, one landmark per side, and
+    the pyramid's own terraces drawn from the true eye position.
   Where these hang and how big they are is `FIT` in `src/building.js`; `view.aim` in
   `src/sim.js` is what a click would work.
   The smog is pollution, a number per room that sweeping does not change. The player
-  breathes from a tank (60, −1/s in foul air) refilled at the oxygen unit on the wall
-  (+20/s); an empty tank drains health, and at none they black out, wake at the unit and
+  breathes from a tank (60, −1/s in foul air) refilled in the supply closet
+  (+10/s, slow on purpose: the pump upgrade is worth buying); an empty tank drains health, and at none they black out, wake at the unit and
   lose a fifth of their scrap. As the tank empties the screen edges mist over, and pulse
-  red below a quarter of a tank. Every piece is worth 1; the top floor has exactly 100 scrap
-  and 100 organic, enough to cover the floor (`scrap` / `organic` per room in `src/levels.js`).
+  red below a quarter of a tank. Every piece is worth 1; the top floor has exactly 210 scrap
+  and 210 organic, enough to cover the floor (`scrap` / `organic` per room in `src/levels.js`).
   The camera is low here (90 cm, `src/layout.js`; a slider on the pause screen changes it),
   the broom is pushed right at the feet, the litter is twice the usual size and starts at
   least 30 cm from walls.
-  All the numbers are `AIR` in `src/sim.js` and `pollution` / `charger` / `bench` in `src/levels.js`.
+  All the numbers are `AIR` in `src/sim.js` and `pollution` / `closet` / `charger` / `bench` / `shelfAt` in `src/levels.js`.
 - `/?level=5` — the office: an earlier indoor experiment with potted plants
 
 The start screen says only how to move and sweep; `Esc` pauses (nothing moves) and shows the
@@ -59,6 +115,8 @@ worked out from that data in `src/building.js`.
 node --test tools/
 ```
 
+On Node 22 that runs `tools/index.js`, which lists the test files: add a new one there.
+
 ## Layout
 
 - `index.html` — the page and HUD markup
@@ -66,3 +124,12 @@ node --test tools/
 - `tools/` — tests, screenshot runner, benchmarks
 - `archive/` — a copy of the source from before the performance pass
 - `shots/` — screenshots (not in git)
+
+## Mouse look
+
+Every mouse movement goes through `src/lookguard.js` before it turns the view: browsers
+(mostly on Windows) now and then report a movement of hundreds of pixels that never
+happened, and the guard throws those away. Off the Mac the mouse is asked for raw.
+`&mouselog` in the address shows how many movements were seen and thrown away. The player
+is only ever put somewhere by `place()` in `src/sim.js`; `tools/steady.test.mjs` holds the
+rest of the simulation to one step at a time.

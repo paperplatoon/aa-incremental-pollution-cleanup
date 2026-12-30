@@ -43,6 +43,7 @@
   .chip small { display: block; font-size: 10px; font-weight: 600; color: var(--mute); letter-spacing: .04em; text-transform: uppercase; }
   .dot { width: 18px; height: 18px; border-radius: 50%; flex: none; }
   .dot.scrap { background: conic-gradient(from 20deg, #e5c66f, #a9832f, #e5c66f, #a9832f, #e5c66f); box-shadow: 0 0 0 2px #7d6224 inset; }
+  .dot.uranium { background: radial-gradient(circle at 38% 32%, #eaffb0, #7be03a 55%, #2f8f1c); box-shadow: 0 0 8px #8cff4a; }
   .dot.organic { background: radial-gradient(circle at 35% 30%, #a6dc7c, #4d8a3a); border-radius: 60% 5% 60% 5%; transform: rotate(8deg); }
 
   /* bottom: two shops */
@@ -77,6 +78,69 @@
   #settings button { font: inherit; font-size: 12px; color: var(--mute); background: none; border: 1px solid #0000002a; border-radius: 6px; padding: 2px 8px; cursor: pointer; }
   #menu footer { margin: 8px 4px 2px; display: flex; justify-content: space-between; align-items: center; color: var(--mute); font-size: 12px; }
   #menuBack { font: inherit; font-weight: 700; color: #fff; background: var(--teal); border: 0; border-radius: 8px; padding: 6px 12px; cursor: pointer; white-space: nowrap; }
+  /* the pyramid: an upgrade station's menu. Bright, few words: a picture, a name, one line, eight pips, a price */
+  #station { position: fixed; inset: 0; z-index: 4; display: flex; align-items: center; justify-content: center; background: #10202a66; backdrop-filter: blur(3px); }
+  #station.hidden { display: none; }
+  #station .card { --acc: #f09a2a; --acc-d: #b96a08; --tint: #fff1d9; background: #fffdf8; border-radius: 22px; padding: 22px 24px 14px; box-shadow: 0 24px 60px #0007, 0 0 0 1px #fff inset; animation: stIn .16s ease-out; max-width: calc(100vw - 24px); max-height: calc(100vh - 24px); overflow: auto; }
+  #station .card.plants { --acc: #5aa63f; --acc-d: #3c7a28; --tint: #e6f5d9; }
+  #station .price .dot.organic { margin-left: 8px; }
+  #station .up.rare { --acc: #55b82e; --acc-d: #2f7f17; --tint: #e4f9d2; }
+  #stItems { flex-wrap: wrap; max-width: 760px; }
+  #station .card.air { --acc: #19a7c9; --acc-d: #0d7893; --tint: #def5fb; }
+  @keyframes stIn { from { transform: translateY(10px) scale(.97); opacity: 0; } }
+  #station header { display: flex; align-items: center; gap: 12px; margin: 0 2px 16px; }
+  #station h2 { flex: 1; margin: 0; font-size: 24px; letter-spacing: -.01em; color: var(--ink); }
+  #station h2::before { content: ''; display: inline-block; width: 10px; height: 22px; border-radius: 5px; background: var(--acc); margin-right: 10px; vertical-align: -3px; }
+  #station .purse { display: flex; align-items: center; gap: 7px; font-size: 20px; font-weight: 800; font-variant-numeric: tabular-nums; background: #f4efe2; border-radius: 999px; padding: 5px 14px 5px 9px; }
+  #stItems { display: flex; gap: 14px; justify-content: center; min-width: 400px; }
+  #station .up { font: inherit; color: var(--ink); width: 178px; border: 2px solid #ece6d6; background: #fff; border-radius: 18px; padding: 14px 14px 12px; display: flex; flex-direction: column; align-items: center; gap: 4px; cursor: pointer; transition: transform .12s, border-color .12s, box-shadow .12s; }
+  #station .up.can:hover { transform: translateY(-3px); border-color: var(--acc); box-shadow: 0 10px 22px #0002; }
+  #station .up:not(.can) { cursor: default; }
+  #station .art { width: 96px; height: 96px; border-radius: 24px; background: var(--tint); color: var(--acc-d); display: grid; place-items: center; margin-bottom: 8px; }
+  #station .art svg { width: 60px; height: 60px; fill: none; stroke: currentColor; stroke-width: 3.2; stroke-linecap: round; stroke-linejoin: round; }
+  #station .up b { font-size: 16px; }
+  #station .up small { font-size: 12.5px; color: var(--mute); text-align: center; min-height: 2.5em; line-height: 1.25; }
+  #station .pips { display: flex; gap: 4px; margin: 6px 0 2px; }
+  #station .pips i { width: 13px; height: 8px; border-radius: 4px; background: #e9e3d3; }
+  #station .pips i.on { background: var(--acc); }
+  #station .lv { font-size: 11px; font-weight: 700; color: var(--mute); font-variant-numeric: tabular-nums; }
+  #station .price { margin-top: 8px; align-self: stretch; display: flex; align-items: center; justify-content: center; gap: 7px; font-size: 17px; font-weight: 800; font-variant-numeric: tabular-nums; border-radius: 12px; padding: 8px 0; background: #f1ece0; color: #a39d8b; }
+  #station .price .dot { width: 15px; height: 15px; box-shadow: none; opacity: .55; }
+  #station .up.can .price { background: var(--acc); color: #fff; } #station .up.can .price .dot { opacity: 1; }
+  #station .up.max .price { background: #e3f3d6; color: #4b8a36; }
+  #station .up.pop { animation: stPop .28s ease-out; } @keyframes stPop { 40% { transform: scale(1.06); } }
+  #station .up.no { animation: stNo .25s; } @keyframes stNo { 25% { transform: translateX(-5px); } 75% { transform: translateX(5px); } }
+  /* the workbench's two tabs; and its abilities, a row of slightly smaller cards for each, so that two rows fit a low window */
+  #stTabs { display: flex; width: fit-content; margin: -4px auto 14px; padding: 4px; gap: 4px; border-radius: 999px; background: #f4efe2; }
+  #stTabs button { position: relative; font: inherit; font-size: 15px; font-weight: 700; color: var(--mute); background: none; border: 0; border-radius: 999px; padding: 6px 26px; cursor: pointer; }
+  #stTabs button:hover { color: var(--ink); } #stTabs button.on { background: var(--acc); color: #fff; }
+  #stTabs .dot { position: absolute; right: 9px; top: 50%; width: 10px; height: 10px; margin-top: -5px; } #stTabs .dot.scrap { box-shadow: 0 0 0 1px #7d6224 inset; } #stTabs .on .dot { outline: 1.5px solid #fff; }
+  #station .card.tall { align-self: flex-start; margin-top: max(12px, calc(50vh - 337px)); }      /* 337: half the height of the card with two rows */
+  #station .lines #stItems { flex-direction: column; gap: 12px; max-width: 920px; } #station .line { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
+  #station .lines .up { width: 174px; padding: 10px 10px 9px; } #station .lines .art { width: 72px; height: 72px; border-radius: 19px; margin-bottom: 4px; } #station .lines .art svg { width: 48px; height: 48px; }
+  #station footer { margin-top: 12px; text-align: center; font-size: 12px; color: var(--mute); }
+  /* a notice board: one card, and a line on how the ivy is doing */
+  #station .card.board { --acc: #3f7350; --acc-d: #2a5238; --tint: #dcebdf; } #station .card.board #stItems { flex-direction: column; align-items: center; min-width: 280px; }
+  #station .says { display: flex; flex-direction: column; align-items: center; gap: 8px; min-height: 34px; font-size: 14px; font-weight: 700; color: var(--mute); } #station .says.clear { color: var(--acc); }
+  #station .grow { width: 178px; height: 8px; border-radius: 4px; background: #e9e3d3; overflow: hidden; } #station .grow i { display: block; height: 100%; width: 0; background: var(--acc); transition: width .25s linear; } #station .says.bare .grow { visibility: hidden; }
+  /* a locker: three digit wheels and a button; once open, what was in it */
+  #station .card.locker { --acc: #4d7ea8; --acc-d: #2f587b; --tint: #e2ecf5; } #station .card.locker #stItems { flex-direction: column; align-items: center; gap: 18px; min-width: 300px; }
+  #station .card.wrong { animation: stIn .16s ease-out, stWrong .35s; } @keyframes stWrong { 20%, 60% { transform: translateX(-9px); } 40%, 80% { transform: translateX(9px); } }
+  #station .wheels { display: flex; gap: 12px; }
+  #station .wheel { position: relative; width: 84px; height: 136px; border-radius: 18px; background: var(--tint); border: 3px solid transparent; display: grid; place-items: center; }
+  #station .wheel.on { border-color: var(--acc); }
+  #station .wheel b { font-size: 62px; line-height: 1; font-variant-numeric: tabular-nums; color: var(--acc-d); }
+  #station .wheel button { position: absolute; left: 0; width: 100%; height: 50%; top: 0; border: 0; background: none; cursor: pointer; padding: 0; } #station .wheel button + button { top: 50%; }
+  #station .wheel button::before { content: ''; position: absolute; left: 50%; top: 13px; width: 12px; height: 12px; margin-left: -6px; border: solid var(--acc); border-width: 3px 0 0 3px; border-radius: 2px; transform: rotate(45deg); opacity: .45; }
+  #station .wheel button + button::before { top: auto; bottom: 13px; transform: rotate(225deg); } #station .wheel button:hover::before { opacity: 1; }
+  #station .try { font: inherit; font-size: 17px; font-weight: 800; color: #fff; background: var(--acc); border: 0; border-radius: 12px; padding: 10px 0; width: 276px; cursor: pointer; } #station .try:hover { background: var(--acc-d); }
+  .paper { text-align: left; color: #33302a; font: 17px/1.6 "Iowan Old Style", Palatino, "Palatino Linotype", Georgia, serif; }
+  .paper h4 { margin: 0 0 8px; font-size: 14px; font-weight: 500; font-variant: small-caps; letter-spacing: .05em; color: #7a7260; } .paper h3 { margin: 0 0 12px; font-size: 25px; line-height: 1.2; } .paper p { margin: 0; white-space: pre-line; }
+  #station .paper { width: 460px; max-width: calc(100vw - 80px); padding: 26px 30px 28px; background: #fbf6e6; border: 1px solid #e6dcc0; border-radius: 4px; box-shadow: 0 8px 20px #0002; }
+  #station .fresh .paper { animation: stIn .3s ease-out; }
+  #station .gifts { display: flex; gap: 10px; animation: stGift .45s .2s ease-out backwards; } @keyframes stGift { from { transform: scale(.4); opacity: 0; } 60% { transform: scale(1.12); } }
+  #station .gifts span { display: flex; align-items: center; gap: 8px; font-size: 17px; font-weight: 800; background: #f4efe2; border-radius: 999px; padding: 7px 16px 7px 10px; }
+  @media (max-width: 640px) { #stItems { flex-wrap: wrap; justify-content: center; } }
   #use { position: fixed; left: 50%; top: 68%; transform: translateX(-50%); z-index: 2; padding: 8px 14px; font-weight: 700; color: var(--teal-d); pointer-events: none; white-space: nowrap; }
   #use.shut { font-weight: 600; color: #a2452c; }
   #use .dot { display: inline-block; width: 13px; height: 13px; vertical-align: -2px; box-shadow: none; }
@@ -139,11 +203,22 @@
   @keyframes lowair { 0%, 100% { opacity: .15; } 50% { opacity: .85; } }
   #airbox.low, #airbox.out { animation: airbox 1.1s ease-in-out infinite; }
   @keyframes airbox { 50% { box-shadow: 0 0 0 3px #e0331fcc, 0 0 26px #e0331f99; } }
+  #blackout { position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 0; background: #05080a; color: #dfe9ea; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 20px; font-weight: 700; line-height: 1.7; transition: opacity 2.2s ease-in .9s; }
+  #blackout.on { opacity: 1; transition: none; } #blackout small { display: block; font-size: 14px; font-weight: 600; opacity: .75; }
   #hurt { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; background: radial-gradient(ellipse at center, #7a0f0000 35%, #7a0f00cc 100%); transition: opacity .25s; }
   #potChip { position: fixed; left: 14px; bottom: 58px; z-index: 2; padding: 7px 12px; font-weight: 700; display: flex; align-items: center; gap: 6px; pointer-events: none; color: var(--mute); }
   #potChip.can { color: inherit; } #potChip .dot { width: 12px; height: 12px; box-shadow: none; margin-left: 4px; }
   .dot.oxygen { background: radial-gradient(circle at 35% 30%, #d9f6ff, #3aa7c9); }
-  #airbox.hidden, #potChip.hidden, #bankChip.hidden { display: none; }
+  #airbox.hidden, #potChip.hidden, #bankChip.hidden, #uraniumChip.hidden, #pulse.hidden, #gust.hidden { display: none; }
+  /* the special abilities, bottom middle: the pulse, a ring that fills as it recharges; the gust, a bar of the air left */
+  #powers { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 2; display: flex; gap: 10px; white-space: nowrap; pointer-events: none; }
+  #pulse { display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 8px; font-weight: 700; color: #2c6a1a; }
+  #pulse i { width: 26px; height: 26px; border-radius: 50%; background: conic-gradient(#6fd63a calc(var(--p, 1) * 360deg), #0000001f 0); -webkit-mask: radial-gradient(circle, #0000 8px, #000 8.5px); mask: radial-gradient(circle, #0000 8px, #000 8.5px); }
+  #pulse.ready i { box-shadow: 0 0 10px #8cff4a; } #pulse:not(.ready) { color: var(--mute); }
+  #gust { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 14px 6px 10px; font-weight: 700; color: var(--teal-d); }
+  #gust > i { width: 64px; height: 8px; border-radius: 4px; background: #0000001f; overflow: hidden; } #gust > i > i { display: block; height: 100%; width: 0; background: #a39d8b; }
+  #gust.ready > i > i { background: color-mix(in srgb, var(--teal) 50%, #fff); } #gust:not(.ready):not(.on) { color: var(--mute); }
+  #gust.on { border-color: #19a7c9; box-shadow: 0 0 0 2px #19a7c9, 0 0 16px #19a7c9; } #gust.on > i > i { background: #19a7c9; }
   #rooms h3 { margin: 2px 6px 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: var(--mute); display: flex; justify-content: space-between; }
   .room { display: flex; justify-content: space-between; gap: 10px; padding: 3px 6px; border-radius: 7px; font-weight: 650; white-space: nowrap; }
   .room span:last-child { font-weight: 500; color: #8a6d1f; font-variant-numeric: tabular-nums; }
@@ -160,6 +235,7 @@
     border-radius: 50%; background: #fffc; box-shadow: 0 0 0 1px #0006; z-index: 1; pointer-events: none;
   }
   #reset { position: fixed; right: 14px; top: 12px; z-index: 5; width: 86px; padding: 9px 0 8px; overflow: hidden; text-align: center; font: inherit; font-weight: 700; color: var(--mute); cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; }
+  body:has(#station:not(.hidden)) #reset { z-index: 3; }      /* behind a station's menu, with the rest of the display: the widest menu reaches up to it in a small window */
   #reset small { display: block; font-weight: 500; font-size: 10px; }
   #reset span { position: relative; }
   #reset i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: #d2553f; opacity: .85; }
@@ -170,11 +246,14 @@
   #start > div { padding: 22px 30px; text-align: center; max-width: 640px; line-height: 2; }
   #start h2 { margin: 0 0 2px; font-size: 22px; color: var(--teal-d); }
   #start p { margin: 0; }
+  #start .towerOnly { display: none; margin-top: 8px; color: var(--mute); } body.tower #start:not(.paused) .towerOnly { display: block; }
   #start p.go { margin-top: 8px; font-weight: 700; color: var(--teal); }
   #start .pause, #start.paused .first { display: none; } #start.paused .pause { display: block; }
   #start details { text-align: left; margin: 6px auto; max-width: 460px; cursor: default; } #start summary { cursor: pointer; font-weight: 700; color: var(--teal-d); text-align: center; }
   #start #how { line-height: 1.9; padding: 6px 0; } #start #how p { display: flex; justify-content: space-between; gap: 24px; border-bottom: 1px solid var(--line); }
   #start #settings { cursor: default; }
+  #start #papers.none { display: none; } #start #paperList { max-height: 46vh; overflow: auto; padding: 4px 0; } #start #paperList details { margin: 0; border-bottom: 1px solid var(--line); } #start #paperList summary { text-align: left; color: inherit; font-weight: 650; }
+  #start .paper { font-size: 15px; line-height: 1.5; padding: 2px 10px 10px 16px; } #start .paper h4 { margin-bottom: 4px; font-size: 13px; }
   #sweptChip { position: fixed; left: 14px; bottom: 14px; z-index: 2; width: 190px; padding: 8px 12px 10px; opacity: 0; transform: translateY(8px); transition: opacity .35s, transform .35s; pointer-events: none; }
   #sweptChip.on { opacity: 1; transform: none; }
   #sweptChip .lab { display: flex; justify-content: space-between; font-size: 12px; margin-bottom: 5px; color: var(--mute); } #sweptChip b { color: inherit; }
@@ -196,6 +275,7 @@
   <div id="purse">
     <div class="chip panel"><span class="dot scrap"></span><div><span id="stCoins">0</span><small>scrap</small></div></div>
     <div class="chip panel"><span class="dot organic"></span><div><span id="stOrganic">0</span><small>organic</small></div></div>
+    <div class="chip panel hidden" id="uraniumChip" title="Uranium: rare, and what the special abilities are built from"><span class="dot uranium"></span><div><span id="stUranium">0</span><small>uranium</small></div></div>
     <div class="chip panel hidden" id="bankChip" title="Oxygen the plants made after the floor came clear"><span class="dot oxygen"></span><div><span id="stOxygen">0</span><small>oxygen</small></div></div>
   </div>
 </div>
@@ -206,6 +286,16 @@
   <div id="menuBody"></div>
   <footer><span><kbd>Tab</kbd> or <kbd>Esc</kbd> closes · the game goes on behind</span><button id="menuBack">Back to sweeping</button></footer>
 </div></div>
+<div id="station" class="hidden"><div class="card">
+  <header><h2 id="stTitle"></h2><span class="purse" id="stUrBox"><i class="dot uranium"></i><span id="stUr">0</span></span><span class="purse" id="stOrgBox"><i class="dot organic"></i><span id="stOrg">0</span></span><span class="purse" id="stScBox"><i class="dot scrap"></i><span id="stScrap">0</span></span></header>
+  <div id="stTabs" style="display: none"></div>
+  <div id="stItems"></div>
+  <footer><kbd>E</kbd> close</footer>
+</div></div>
+<div id="powers">
+  <div id="pulse" class="panel hidden"><i></i><span><kbd>F</kbd> Pulse</span></div>
+  <div id="gust" class="panel hidden"><span><kbd>Q</kbd> Gust</span><i><i id="gustFill"></i></i></div>
+</div>
 <div id="use" class="panel hidden"></div>
 <div id="garden" class="shop panel"></div>
 <div id="toast" class="panel"></div>
@@ -221,14 +311,18 @@
   <div id="airSay"></div>
 </div>
 <div id="banner" class="panel hidden"></div>
+<div id="blackout"></div>
 <div id="sweptChip" class="panel"><div class="lab"><span id="sweptName"></span><b id="sweptNum"></b></div><div class="gauge"><i id="sweptFill"></i></div></div>
 <div id="start">
   <div class="panel">
     <h2 class="first">Sweep</h2><h2 class="pause">Paused</h2>
     <p class="first"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> move</p>
     <p class="first">Hold <kbd>Space</kbd> to sweep, let go to flick</p>
+    <p class="first towerOnly">Push the trash into the vents to clean up the room<br>and unlock lower floors of the pyramid</p>
     <details class="pause own" id="controls"><summary>Controls</summary><div id="how"></div></details>
-    <div class="pause own" id="settings"><label><span>Eye height</span><input id="eyeSlide" type="range" min="40" max="180" step="2"><b id="eyeNum"></b><button id="eyeReset" title="Back to the usual height">reset</button></label></div>
+    <details class="pause own none" id="papers"><summary>Papers</summary><div id="paperList"></div></details>
+    <div class="pause own" id="settings"><label><span>Eye height</span><input id="eyeSlide" type="range" min="40" max="180" step="2"><b id="eyeNum"></b><button id="eyeReset" title="Back to the usual height">reset</button></label>
+      <label><span>Mouse speed</span><input id="sensSlide" type="range" min="0.2" max="3" step="0.1"><b id="sensNum"></b><button id="sensReset" title="Back to the usual speed">reset</button></label></div>
     <p class="go" id="go">Click to start</p>
     <p id="side" class="hidden own"><a href="?tower">The pyramid</a> · <a href="?level=5">The Office experiment</a></p>
   </div>

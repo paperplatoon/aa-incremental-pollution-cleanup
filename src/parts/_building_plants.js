@@ -1,11 +1,12 @@
 // The office's planters and what grows in them. One planter mesh and two kinds of plant, each drawn instanced; growth, sway and the bend
 // away from the walls happen in the vertex shader. Used by building.js only.
 // Two ways to use it: with the floor plan's fixed pots, on the floor (the office), or, given `slots`, with that many smaller pots on the
-// pyramid's plant shelves, placed from view.building.pots and standing at its `z`. Either way an unplanted one is an empty pot with soil.
+// pyramid's plant shelves, placed from view.building.pots and standing at its `z`. In the office an unplanted one is an empty pot with soil; on a
+// shelf there is no pot until there is a plant in it.
 const TAU = Math.PI * 2;
 
 export const ON_SHELF = {
-  rim: 25.6, height: 22,                   // cm, over the whole pot; the shelf is 26 deep, so any wider would stand in the wall or out over the price tags
+  rim: 25.6, height: 22,                   // cm, over the whole pot; the shelf is 26 deep, so any wider would stand in the wall or out over its edge
   spread: 0.42,                            // width of a plant against the office's; its height is whatever fits under the screen
   headroom: 4.5,                           // cm between the tallest a plant can get and the bottom of the screen's face
   wallGap: 2, wallSoft: 4,                 // as ART.plant's, for these smaller plants
@@ -82,7 +83,7 @@ export function createPlants({ gl, look, layout, kit }, B, A, slots = 0) {
   const green = [0, 1].map(k => { const { v, ix, base } = shapes[k], b = kit.buffer(v); return { b, mesh: kit.mesh({ attributes: [[0, 3, 0], [1, 3, 3], [2, 3, 6], [3, 3, 9]].map(([loc, size, offset]) => ({ loc, size, buffer: b, stride: 12, offset })).concat(at(k ? first : 0), slots ? [{ loc: 6, size: 3, data: base }] : []), index: ix }), n: k ? n - first : first }; });
 
   // Pots: from the mesh to the world, for normals too; height above what they stand on, as in the office, for the shading
-  const STAND = slots ? 'uniform float uStand;\n' : '', potAt = slots ? `vec3(iA.xy, uStand) + aPos*${g([fit[0], fit[0], fit[1]])}` : 'vec3(iA.xy, 0.0) + aPos', potN = slots ? `aN/${g([fit[0], fit[0], fit[1]])}` : 'aN';
+  const STAND = slots ? 'uniform float uStand;\n' : '', potAt = slots ? `vec3(iA.xy, uStand) + aPos*${g([fit[0], fit[0], fit[1]])}` : 'vec3(iA.xy, 0.0) + aPos', shown = p => (slots ? `iA.z < 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : ${p}` : p), potN = slots ? `aN/${g([fit[0], fit[0], fit[1]])}` : 'aN';
   const potZ = slots ? `((vW.z - uStand)/${g(fit[1])})` : 'vW.z', leafZ = slots ? `(${g(P.soil)} + (vW.z - uStand - ${g(P.soil * fit[1])})/${g(grow[1])})` : 'vW.z', gap = slots ? E.wallGap : L.wallGap, soft = slots ? E.wallSoft : L.wallSoft;
   const POT_V = STAND + 'layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in float aM; layout(location=4) in vec4 iA; layout(location=5) in vec4 iB;\n';
   const LEAF_V = STAND + `layout(location=0) in vec3 aPos; layout(location=1) in vec3 aN; layout(location=2) in vec3 aRoot; layout(location=3) in vec3 aL; layout(location=4) in vec4 iA; layout(location=5) in vec4 iB;
@@ -102,7 +103,7 @@ ${slots ? 'layout(location=6) in vec3 aBase;\n' : ''}void pose(out vec3 p, out v
 }
 `;
   const pot = kit.program('office planters', POT_V + `out vec3 vN; out vec3 vW; out float vM; out vec2 vA; flat out float vS;
-void main(){ vA = aPos.xy; vN = ${potN}; vM = aM; vS = iA.w; vW = ${potAt}; gl_Position = uVP*vec4(vW, 1.0); }`, STAND + `
+void main(){ vA = aPos.xy; vN = ${potN}; vM = aM; vS = iA.w; vW = ${potAt}; gl_Position = ${shown('uVP*vec4(vW, 1.0)')}; }`, STAND + `
 in vec3 vN; in vec3 vW; in float vM; in vec2 vA; flat in float vS; out vec4 o;
 void main(){
   vec3 n = normalize(vN), v = normalize(uEye - vW), c;
@@ -135,7 +136,7 @@ void main(){
   o = vec4(applyFog(col, vW), 1.0);
 }`);
   const EMPTY = 'void main(){}';
-  const potDepth = kit.program('office planters depth', POT_V + `void main(){ gl_Position = uSunVP*vec4(${potAt}, 1.0); }`, EMPTY);
+  const potDepth = kit.program('office planters depth', POT_V + `void main(){ gl_Position = ${shown(`uSunVP*vec4(${potAt}, 1.0)`)}; }`, EMPTY);
   const leafDepth = kit.program('office plants depth', LEAF_V + 'void main(){ vec3 p, n; pose(p, n); gl_Position = iA.z < 0.0 ? vec4(2.0, 2.0, 2.0, 1.0) : uSunVP*vec4(p, 1.0); }', EMPTY);
   let stand = 0;                           // height of what they stand on
   const use = p => { gl.useProgram(p.p); if (slots) gl.uniform1f(p.u.uStand, stand); };

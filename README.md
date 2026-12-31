@@ -56,17 +56,36 @@ Three games share the code, picked by the address:
     a card per upgrade with a picture, a line on what it does, a pip per level and the
     price (100 scrap, then 50 more each level; eight levels of each, `MAX_LEVEL` in
     `src/sim.js`; boots from the second floor down). E, Esc or a click outside closes it;
-  - a chute in the middle of every outside wall, a tenth of the wall wide: click beside one
+  - a chute in the middle of every outside wall, a tenth of the wall wide (the player's word
+    for it is "vent"): click beside one
     to open it for 15 scrap, and from then on it pulls in and swallows litter within 120 cm
     (`SLIT` in `src/sim.js`). One stands open on the top floor from the start, with no litter
     within its reach, so nothing moves until the player does; the first on any floor is free.
+    The workbench's Vents tab betters all of them at once, on every floor, for scrap at the
+    broom's prices (`VENT`, `VENT_ITEMS`). "Wider vents" adds an eighth of the first width
+    a level: twice as wide at level 8, as far as the wall lets it. The plan works out how
+    much wall every slot can take on either side (`room` on each of `plan().slits`, keeping
+    `FIT.chute.clear` from windows, shelves, lockers, the closet and corners), and what one
+    side cannot take the other does, so the five slots that stand close to a closet or a
+    shelf grow away from it and end 1.85 to 1.9 times as wide (`applyStats`). A widened
+    slot pulls litter towards the nearest part of its opening, not its very middle, so its
+    pull is as much wider as it is (`flat`), and the ring on the floor is flat in front of
+    it. "Stronger suction" adds 15 cm of pull a level (240 cm at level 8) and is much the
+    stronger of the two: on the second floor all eight vents, open, take in 11% of the
+    litter on their own, 14% at the widest, 45% with the longest pull, half with both.
+    A scatter of litter keeps clear of every open vent's pull, and where open vents leave
+    no still place a piece is put on free floor all the same, never in a wall or the closet.
   - uranium: a rare third material (30 glowing green pieces on the top floor, `rare` per room
     in `src/levels.js`), swept into the chutes like the rest, with a purse of its own. The
     workbench builds the special abilities from it. The first is the pulse (25 uranium): F or
     the right mouse button sends a ring out from the player that throws the litter it can see
-    away from them, then recharges for 20 s. From the second floor down the workbench also
-    sells a wider pulse, a stronger one and a faster recharge (10 uranium, then 5 more each
-    level). All its numbers are `PULSE` in `src/sim.js`.
+    away from them, then recharges for 20 s. Before any upgrade it is a modest one: a ring
+    of 110 cm that, on a covered floor, clears a metre round the player and throws little
+    further than that (a lone piece at their feet rolls two or three metres). From the
+    second floor down the workbench also
+    sells a wider pulse (+30 cm), a stronger one (+12% a level) and a faster recharge (10
+    uranium, then 5 more each level); four levels of the first two about double its ring and
+    its throw. All its numbers are `PULSE` in `src/sim.js`.
     The second is the gust (25 uranium as well: the top floor has enough for one of the two):
     while Q is held the left hand blows a fan of air along the floor ahead, and what lies in
     the fan takes up the speed of the air there (light pieces soonest), but not through walls.
@@ -77,8 +96,8 @@ Three games share the code, picked by the address:
     empty); one that ran out wants the key let go and half a second of air before it blows
     again. From the second floor down the workbench sells a longer gust (+0.75 s), a stronger
     one (faster air), a further one (+35 cm) and a faster recharge, priced like the pulse's.
-    All its numbers are `GUST` in `src/sim.js`; the picture is `src/parts/gust.js`. With two
-    abilities the workbench's menu has two tabs, Broom and Abilities (`tabs` in `stationMenu`;
+    All its numbers are `GUST` in `src/sim.js`; the picture is `src/parts/gust.js`. The
+    workbench's menu has three tabs, Broom, Abilities and Vents (`tabs` in `stationMenu`;
     Tab or the arrow keys switch, the digits 1 to 9 buy the cards in order). A menu that is
     larger than the window is drawn smaller, whole (`drawStation` in `src/hud.js`).
   - windows in the outside walls (`view.building.windows`), 190 cm wide from a 50 cm sill

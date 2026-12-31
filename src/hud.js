@@ -24,7 +24,7 @@ export function initHud({ continuing = false } = {}) {
   if (T) {                                 // the pyramid: nearly everything is said by the room itself
     document.body.classList.add('tower'); gardenEl.style.display = 'none';
     for (const id of ['airbox', 'bankChip', 'uraniumChip']) $(id).classList.remove('hidden');
-    rows = [...common, [keys('E') + ' or click', 'open a station, a locker or a notice board'], [keys('F') + ' or right click', 'pulse, once it is built'], [keys('Q') + ' held', 'gust, once it is built'], ['Click', 'open a chute'], [keys('G') + ' ' + keys('B'), 'ride the lift down, or back up'], ...tail];
+    rows = [...common, [keys('E') + ' or click', 'open a station, a locker or a notice board'], [keys('F') + ' or right click', 'pulse, once it is built'], [keys('Q') + ' held', 'gust, once it is built'], ['Click', 'open a vent'], [keys('G') + ' ' + keys('B'), 'ride the lift down, or back up'], ...tail];
   } else if (B) {                                 // indoors: other words on the meter
     $('meterName').textContent = 'Clean air';
     rows = [...common, [keys('7') + ' held by an empty pot', 'plant it'], [keys('Tab'), 'upgrades'], [keys('G'), 'leave, at the entrance'], ...tail];
@@ -94,6 +94,8 @@ export function initHud({ continuing = false } = {}) {
     gustPower: ['Blows litter faster', svg('<path d="M4 15q5-6 10 0t10 0h18M35 8l7 7-7 7M4 34q5-6 10 0t10 0h18M35 27l7 7-7 7" stroke-width="4.5"/>')],
     gustReach: ['Reaches further', svg('<path d="M4 12q4.5-5 9 0t9 0M4 24h27M25 18l6 6-6 6M4 36q4.5-5 9 0t9 0"/><path d="M41 6v36" stroke-dasharray="5 5"/>')],
     gustCharge: ['Refills sooner', svg('<circle cx="24" cy="26" r="15"/><path d="M19 5h10M15.5 22q4-4 8.5 0t8.5 0M15.5 31q4-4 8.5 0t8.5 0"/>')],
+    ventWidth: ['Every vent opens wider', svg('<path d="M4 41h40M15 41V25h18v16"/><path d="M19 30v6M24 30v6M29 30v6" stroke-width="2"/><path d="M11 33H3M6.5 29.5L3 33l3.5 3.5M37 33h8M41.5 29.5L45 33l-3.5 3.5"/><path d="M4 16h40" stroke-dasharray="3 5"/>')],
+    ventReach: ['Vents pull litter in from further away', svg('<path d="M4 42h12M32 42h12M16 42v-5h16v5"/><path d="M12 37a12 12 0 0 1 24 0"/><path d="M4 37a20 20 0 0 1 40 0" stroke-dasharray="4 5"/><path d="M24 8v14M19.5 17.5L24 22l4.5-4.5"/>')],
     ivy: ['Eats soot, leaves the paper', svg('<path d="M12 44c2-12 6-20 12-24s10-8 12-16"/><path d="M22 22c-8 1-12-3-13-9 7-1 12 2 13 9zM27 18c7 3 12 1 15-5-6-3-12-1-15 5zM15 33c-6 0-9-3-10-8 6 0 9 3 10 8zM19 29c6 4 11 3 15-1-5-4-10-4-15 1z"/>')],
     pot: ['Makes oxygen that clears the smog', svg('<path d="M14 30h20l-3 12H17zM24 30V16M24 22c-8 0-10-5-10-9 7 0 10 3 10 9zM24 18c0-6 3-9 10-9 0 5-3 9-10 9z"/>')],
   };

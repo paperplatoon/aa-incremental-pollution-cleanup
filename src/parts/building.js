@@ -449,7 +449,7 @@ void main(){ float r = length(vH.xy), a = uFill > 0.5 ? ${g(Q.fill)}*(0.35 + 0.6
       if (core) core.draw(); if (windows) windows.drawOpaque();
       gl.useProgram(floor.p); gl.uniform1i(floor.u.uOcc, 0); if (dayTex) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, dayTex); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(floor.u.uDay, 1); } if (core) gl.uniform1f(floor.u.uLift, core.open);
       if (charger && !K0) { gl.uniform4fv(floor.u.uAirUnit, charger.unit); gl.uniform1f(floor.u.uAirReach, charger.reach); }
-      if (slits) { gl.uniform4fv(floor.u.uSlit, slits.unit); gl.uniform1fv(floor.u.uSlitOpen, slits.lift); gl.uniform1f(floor.u.uSlitReach, slits.reach); }
+      if (slits) { gl.uniform4fv(floor.u.uSlit, slits.unit); gl.uniform1fv(floor.u.uSlitOpen, slits.lift); gl.uniform1fv(floor.u.uSlitFlat, slits.flat); gl.uniform1f(floor.u.uSlitReach, slits.reach); }
       const c = frame.view.col; gl.uniform4f(floor.u.uCol, c.x, c.y, carried ? 0 : c.intakeR, carried ? -1 : c.suctionR); floorMesh.draw();
     },
     drawTransparent() {

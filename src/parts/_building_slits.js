@@ -4,7 +4,8 @@
 // signs in the smog). The half-rings are painted by the floor's own shader (slitMark).
 //
 // Built once in the chute's own directions, as the charger is: u to the right for someone facing it, d out of the wall, z up from the floor.
-// A vertex is either in the middle or belongs to one side of the opening, so that every chute can have its own width (`half`).
+// A vertex is either in the middle or belongs to one side of the opening, so that every chute can have its own width (`half`), and a
+// width and a place on its wall that change while the game runs: the workbench widens them, and one with something beside it grows away from that.
 // The wall and its skirting run on behind the opening, so the throat is a flat plate just before them; its depth is worked out per pixel.
 import { srgb } from '../look.js';
 
@@ -31,16 +32,19 @@ const ART = {
   mark: { color: srgb(0.52, 0.61, 0.53), width: 4, dash: 24, share: 0.55, wear: [0.34, 0.52], opacity: 0.55 },      // the half-ring: line and dash + gap, cm; dash's share of that; noise range over which paint is gone; opacity
 };
 const TAU = Math.PI * 2, STRIDE = 10, M = { FRAME: 0, FACE: 1, METAL: 2, SLAT: 3, RAIL: 4, LOCK: 5, THROAT: 6, SIGN: 7 };
+export const SURROUND = ART.frame.width;      // cm of wall a chute takes either side of its opening. The plan gives every slot room to widen with the same number (FIT.chute.frame): a test holds the two together
 
-// GLSL for the floor's shader. uSlit: x, y and the way it faces; uSlitOpen: 0 … 1. Expects vP, px, mid, fine, n, sh, ao, col, as floorMark does.
+// GLSL for the floor's shader. uSlit: x, y and the way it faces; uSlitOpen: 0 … 1; uSlitFlat: cm a widened one pulls straight in from,
+// either side of its middle (the ring is then flat in front of it, as its pull is). Expects vP, px, mid, fine, n, sh, ao, col, as floorMark does.
 export function slitMark({ glsl: g }, count) {
   const K = ART.mark;
-  return { uniforms: `uniform vec4 uSlit[${count}]; uniform float uSlitOpen[${count}], uSlitReach;\n`, paint: `  // the half-rings in front of the open chutes
+  return { uniforms: `uniform vec4 uSlit[${count}]; uniform float uSlitOpen[${count}], uSlitFlat[${count}], uSlitReach;\n`, paint: `  // the half-rings in front of the open chutes
   for (int k = 0; k < ${count}; k++) {
     if (uSlitOpen[k] <= 0.0) continue;
-    vec2 dU = vP - uSlit[k].xy; float along = dot(dU, uSlit[k].zw), off = abs(length(dU) - uSlitReach), hw = ${g(K.width / 2)};
+    vec2 dU = vP - uSlit[k].xy; float along = dot(dU, uSlit[k].zw), lat = dot(dU, vec2(-uSlit[k].w, uSlit[k].z)), past = sign(lat)*max(abs(lat) - uSlitFlat[k], 0.0);
+    float off = abs(length(vec2(past, along)) - uSlitReach), hw = ${g(K.width / 2)};
     if (along <= 0.0 || off >= hw + 2.0*px) continue;
-    float arc = atan(dot(dU, vec2(-uSlit[k].w, uSlit[k].z)), along)*uSlitReach, nD = floor(3.14159*uSlitReach/${g(K.dash)}) + 0.5, len = 3.14159*uSlitReach/nD;      // a whole dash in the middle, half a gap at either wall
+    float run = 3.14159*uSlitReach + 2.0*uSlitFlat[k], arc = atan(past, along)*uSlitReach + clamp(lat, -uSlitFlat[k], uSlitFlat[k]), nD = floor(run/${g(K.dash)}) + 0.5, len = run/nD;      // a whole dash in the middle, half a gap at either wall
     float da = (${g(K.share / 2)} - abs(fract(arc/len + 0.5) - 0.5))*len;
     float line = clamp((hw - off)/max(px, 0.3) + 0.5, 0.0, 1.0)*min(1.0, ${g(K.width)}/px)*smoothstep(-0.5, 0.5, da/max(px, 0.5))*smoothstep(${g(K.wear[0])}, ${g(K.wear[1])}, mid*0.45 + fine*0.55 + 0.12);
     col = mix(col, shade(${g(K.color)}*(0.85 + 0.2*fine), n, sh)*ao, line*uSlitOpen[k]*${g(K.opacity)});
@@ -106,6 +110,7 @@ vec3 turn(vec4 k, vec3 p){ return vec3(vec2(-k.w, k.z)*p.x + k.zw*p.y, p.z); }\n
 out vec3 vW; out vec3 vN; out vec3 vP; out vec2 vA; flat out int vM; flat out vec4 vU; flat out vec4 vS; flat out float vH;
 void main(){
   vU = uUnit[gl_InstanceID]; vS = uState[gl_InstanceID]; vH = uHalf[gl_InstanceID]; vM = int(aM.x + 0.5); vA = aM.yz;
+  if (vM <= ${M.FACE}) vA.x += aPos.w*(vH - ${g(h0)});          // the surround of a slot that has been widened: its chevrons keep their pitch along the longer top
   vP = vec3(aPos.x + aPos.w*vH, aPos.yz); if (vM >= ${M.SLAT} && vM <= ${M.LOCK}) vP.z += vS.x*${g(H + 2)};
   vW = vec3(vU.xy, 0.0) + turn(vU, vP); vN = turn(vU, aN); gl_Position = uVP*vec4(vW, 1.0);
 }`, GLOW + `
@@ -122,9 +127,13 @@ void main(){
     o = vec4(applyHaze(signal(vS)*mix(${g(S.gain.clear)}, ${g(S.gain.foul)}, fogAmount(vW))*(0.6 + 0.4*edge)*mix(1.0, ${g(S.ink)}, ink), vW), 1.0); return;
   }
   if (vM == ${M.THROAT}) {                                    // follow the ray on into the wall: a hole with upright sides and a floor that drops away
-    vec2 er = uEye.xy - vU.xy; vec3 eye = vec3(dot(er, vec2(-vU.w, vU.z)), dot(er, vU.zw), uEye.z), l = normalize(vP - eye); l.y = min(l.y, -1e-3);
-    float side = ((l.x > 0.0 ? vH : -vH) - vP.x)/(abs(l.x) < 1e-4 ? 1e-4*(l.x > 0.0 ? 1.0 : -1.0) : l.x), over = l.z > 1e-4 ? (${g(H)} - vP.z)/l.z : 1e5, back = ${g(T.deep)}/-l.y;
-    float dz = l.z - ${g(T.slope)}*l.y, ramp = dz < -1e-4 ? vP.z/-dz : 1e5, t = min(min(side, over), min(back, ramp)); vec3 q = vP + l*t; float deep = ${g(T.d)} - q.y;
+    // From a place on the opening itself. On a pixel that the opening only partly covers the place is worked out for the pixel's middle,
+    // which can lie beside the opening: seen from in line with that side, the ray then met the side behind its start, a long way back
+    // towards the eye, and the light that fades with depth grew without limit instead: a row of white sparks down the edge.
+    vec3 at = vec3(clamp(vP.x, -vH, vH), vP.y, clamp(vP.z, 0.0, ${g(H)}));
+    vec2 er = uEye.xy - vU.xy; vec3 eye = vec3(dot(er, vec2(-vU.w, vU.z)), dot(er, vU.zw), uEye.z), l = normalize(at - eye); l.y = min(l.y, -1e-3);
+    float side = ((l.x > 0.0 ? vH : -vH) - at.x)/(abs(l.x) < 1e-4 ? 1e-4*(l.x > 0.0 ? 1.0 : -1.0) : l.x), over = l.z > 1e-4 ? (${g(H)} - at.z)/l.z : 1e5, back = ${g(T.deep)}/-l.y;
+    float dz = l.z - ${g(T.slope)}*l.y, ramp = dz < -1e-4 ? at.z/-dz : 1e5, t = max(min(min(side, over), min(back, ramp)), 0.0); vec3 q = at + l*t; float deep = ${g(T.d)} - q.y;
     bool low = ramp <= t; vec3 m = low ? vec3(0.0, 0.0, 1.0) : vec3(-vU.w, vU.z, 0.0)*(q.x > 0.0 ? -1.0 : 1.0);
     c = ${g(L.throat)}*(low ? 0.8 + 0.5*vnoise(vec2(q.x*0.9, deep*0.12)) : 0.55); if (low) c *= mix(${g(T.lipGain)}, 1.0, smoothstep(0.0, ${g(T.lip)}, deep));
     float die = exp(-deep/${g(T.fall)}); vec3 inside = shade(c, m, 0.0)*die*${g(T.light)}*(low ? 1.0 - 0.45*exp(-(vH - abs(q.x))/3.0) : 1.0);
@@ -167,15 +176,15 @@ void main(){ vec2 q = max(abs(vQ) - vec2(vH + ${g(F.width - F.corner)}, ${g(top 
 void main(){ vec2 q = max(abs(vQ) - ${g([sw, S.height / 2])}, 0.0)/${g([S.halo.width - sw, S.halo.height - S.height / 2])}; float k = clamp(1.0 - length(q), 0.0, 1.0), a = pow(k, ${g(S.halo.falloff)})*mix(${g(S.halo.clear)}, 1.0, airAt(vU.xy + vU.zw*20.0).r);
   o = vec4(signal(vS)*(${g(S.halo.gain)}*a*(1.0 - fogAmount(vW))), 1.0); }`);
 
-  const unit = new Float32Array(N * 4), state = new Float32Array(N * 4), half = new Float32Array(N), slid = new Float32Array(N).fill(-1), lift = new Float32Array(N);
+  const unit = new Float32Array(N * 4), state = new Float32Array(N * 4), half = new Float32Array(N), flat = new Float32Array(N), slid = new Float32Array(N).fill(-1), lift = new Float32Array(N);
   const use = p => { gl.useProgram(p.p); gl.uniform4fv(p.u.uUnit, unit); if (p.u.uState) gl.uniform4fv(p.u.uState, state); if (p.u.uHalf) gl.uniform1fv(p.u.uHalf, half); };
   return {
-    unit, lift, reach: 0,                  // for the floor's shader
+    unit, lift, flat, reach: 0,            // for the floor's shader
     update(view, dt) {
       const s = view.building.slits, P = A.light, near = s.near, wave = P.pulse[0] + (P.pulse[1] - P.pulse[0]) * (0.5 + 0.5 * Math.sin(view.time * P.rate * TAU)); this.reach = s.reach;
       for (let k = 0; k < N; k++) {
         const to = s.open[k] ? 1 : 0, was = slid[k], x = was < 0 || !(dt > 0) ? to : was + Math.max(-dt / U.slide, Math.min(dt / U.slide, to - was)), o = k * 4;      // at once on the first frame and in a staged picture
-        slid[k] = x; lift[k] = x * x * (3 - 2 * x); half[k] = s.half[k]; unit[o] = s.X[k]; unit[o + 1] = s.Y[k]; unit[o + 2] = s.NX[k]; unit[o + 3] = s.NY[k];
+        slid[k] = x; lift[k] = x * x * (3 - 2 * x); half[k] = s.half[k]; flat[k] = s.flat ? s.flat[k] : 0; unit[o] = s.X[k]; unit[o + 1] = s.Y[k]; unit[o + 2] = s.NX[k]; unit[o + 3] = s.NY[k];
         state[o] = lift[k]; state[o + 1] = Math.min(1, x * 4); state[o + 2] = to ? 1 + P.flash * s.lamp[k] : near === k ? wave : 1; state[o + 3] = s.lamp[k];
       }
     },

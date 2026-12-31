@@ -135,8 +135,17 @@ const SPILL = ZONES.map((_, z) => {
 });
 // The pyramid's chutes: slots in the outside walls that pull litter in and swallow it, like the collector. Each is shut until the player pays to open it.
 const SLIT = { cost: 15, reach: 120, strength: 2400, near: 130, aim: 0.6, height: 44 };      // scrap; cm it pulls from; pull; cm from which the player can open it; cosine of how squarely they must face it to click it open; cm the slot is high
+// The workbench betters all of them at once, on every floor, for scrap at the price of the broom's upgrades: wider slots, and a pull from
+// further away. ("Vent" is the player's word for a chute.) A slot gets twice as wide, as far as its wall lets it: the plan says how much
+// wall each can take on either side (`room`, src/building.js), and what one side cannot take the other does, so a slot beside the supply
+// closet grows away from it (applyStats). A widened slot pulls along a front as much wider as its opening (step).
+export const VENT = { wider: 0.125, further: 15 };      // share of its first width that a level adds to every slot; cm a level adds to how far they pull
+export const VENT_ITEMS = [
+  { id: 'ventWidth', name: 'Wider vents' },
+  { id: 'ventReach', name: 'Stronger suction' },
+];
 const SLITS = TOWER ? building.slits : [], NS = SLITS.length, slitOpen = new Uint8Array(NS), slitLamp = new Float32Array(NS);
-const SLX = Float32Array.from(SLITS, s => s.x), SLY = Float32Array.from(SLITS, s => s.y), SLNX = Float32Array.from(SLITS, s => s.nx), SLNY = Float32Array.from(SLITS, s => s.ny), SLH = Float32Array.from(SLITS, s => s.half);
+const SLX = Float32Array.from(SLITS, s => s.x), SLY = Float32Array.from(SLITS, s => s.y), SLNX = Float32Array.from(SLITS, s => s.nx), SLNY = Float32Array.from(SLITS, s => s.ny), SLH = Float32Array.from(SLITS, s => s.half), SLF = new Float32Array(NS);      // SLH: half the opening as it is now; SLF: what the workbench has added to that
 let slitIn = 0;
 // Lockers and notice boards (the pyramid). A locker opens with its code, for good, and gives what lore.js says is in it, once. The code is
 // on a note under the soot of a board on the same floor: soot ivy planted there eats the soot, but grows only in air without pollution.
@@ -199,8 +208,8 @@ export const HELPER_ITEMS = [
   { id: 'paws',   name: 'Quicker paws',  what: 'hedgehogs 15% faster',   base: 35, mul: 1.6 },
   { id: 'roam',   name: 'Wider roaming', what: 'fetch from further off', base: 30, mul: 1.6 },
 ];
-export const lvl = { width: 0, cap: 0, flick: 0, walk: 0, reach: 0, rate: 0, blower: 0, blowPower: 0, blowReach: 0, vac: 0, vacCap: 0, vacPull: 0, vacReach: 0, jet: 0, jetFuel: 0, jetThrust: 0, nosing: 0, paws: 0, roam: 0, tank: 0, saver: 0, pump: 0, pulse: 0, pulseRange: 0, pulsePower: 0, pulseCharge: 0, gust: 0, gustTime: 0, gustPower: 0, gustReach: 0, gustCharge: 0 };
-const stat = { pulseR: 0, pulseV: 0, pulseT: 0, gustTime: 0, gustV: 0, gustR: 0, gustT: 0, tank: AIR.tank, drain: AIR.drain, fill: AIR.fill, walk: 0, loadK: 0, flickLen: 0, flickKick: 1, blowForce: 0, blowRange: 0, vacCap: 0, vacForce: 0, vacRange: 0, jetFuel: 0, jetMul: 1 };
+export const lvl = { width: 0, cap: 0, flick: 0, walk: 0, reach: 0, rate: 0, blower: 0, blowPower: 0, blowReach: 0, vac: 0, vacCap: 0, vacPull: 0, vacReach: 0, jet: 0, jetFuel: 0, jetThrust: 0, nosing: 0, paws: 0, roam: 0, tank: 0, saver: 0, pump: 0, pulse: 0, pulseRange: 0, pulsePower: 0, pulseCharge: 0, gust: 0, gustTime: 0, gustPower: 0, gustReach: 0, gustCharge: 0, ventWidth: 0, ventReach: 0 };
+const stat = { ventReach: SLIT.reach, pulseR: 0, pulseV: 0, pulseT: 0, gustTime: 0, gustV: 0, gustR: 0, gustT: 0, tank: AIR.tank, drain: AIR.drain, fill: AIR.fill, walk: 0, loadK: 0, flickLen: 0, flickKick: 1, blowForce: 0, blowRange: 0, vacCap: 0, vacForce: 0, vacRange: 0, jetFuel: 0, jetMul: 1 };
 let changes = 0;                         // goes up with everything worth saving
 export const changeCount = () => changes;
 let uranium = 0;                         // the pyramid's rare material: buys and upgrades the special abilities
@@ -383,7 +392,7 @@ function countRooms() {
   for (let z = ROOM0; z < NZ; z++) if (!zclean[z] && !zleft[z]) { zclean[z] = 1; roomsDone++; roomEvents++; lastRoom = ZONES[z].name; scrap += ROOM_BONUS; changes++; }
 }
 // Nothing starts where an open chute would take it at once: the first thing the player sees is a floor that lies still.
-function nearOpenSlit(x, y, r) { for (let k = 0; k < NS; k++) if (slitOpen[k] && Math.hypot(x - SLX[k], y - SLY[k]) < SLIT.reach + SLH[k] + r + 20) return true; return false; }
+function nearOpenSlit(x, y, r) { for (let k = 0; k < NS; k++) if (slitOpen[k] && Math.hypot(x - SLX[k], y - SLY[k]) < stat.ventReach + SLH[k] + r + 20) return true; return false; }
 let spawnOrg = null;                      // the pyramid, coming back from a save: organic pieces left per room
 const KIND = [false, true].map(org => TYPES.map((T, t) => t).filter(t => !TYPES[t].rare && !!TYPES[t].organic === org)), RARE = TYPES.findIndex(T => T.rare);
 let spawnRare = null;                     // likewise: uranium left per room
@@ -402,13 +411,17 @@ function spawnIndoor(counts) {             // counts: pieces per zone; without t
       if (TOWER) t = k >= n - rareN ? RARE : typeOf(k < orgN, u); else while (t < TYPES.length - 1 && u > SHARE[t]) { u -= SHARE[t]; t++; }
       const T = TYPES[t], i = N++;
       R[i] = T.rMin + rnd() * (T.rMax - T.rMin); IM[i] = 1 / (T.mass * (R[i] * R[i]) / MASS_AT); TY[i] = t; SH[i] = t + rnd() * 0.98;
-      let x, y, tries = 0; const edge = TOWER ? CLEAR + R[i] : 10;      // the pyramid: nothing starts within a foot of a wall or the lift
+      let x, y, tries = 0, fine = false, free = false, fx = 0, fy = 0; const edge = TOWER ? CLEAR + R[i] : 10;      // the pyramid: nothing starts within a foot of a wall or the lift
       do {
         if (!TOWER && rnd() < 0.5) { const c = heaps[(rnd() * 2) | 0],      // the pyramid has no heaps: the litter covers the whole floor
           a = rnd() * 6.283, d = Math.sqrt(-2 * Math.log(1 - rnd())) * c[2] * 0.6; x = c[0] + Math.cos(a) * d; y = c[1] + Math.sin(a) * d; }
         else { x = Z.x0 + rnd() * w; y = Z.y0 + rnd() * h; }
         x = Math.min(Z.x1 - edge, Math.max(Z.x0 + edge, x)); y = Math.min(Z.y1 - edge, Math.max(Z.y0 + edge, y));
-      } while (++tries < 30 && (!NOCOL && ((x - col.x) ** 2 + (y - col.y) ** 2 < keep * keep || (x - MACHINE.x) ** 2 + (y - MACHINE.y) ** 2 < (MACHINE.r + 10) ** 2) || (x - START.x) ** 2 + (y - START.y) ** 2 < (TOWER ? 45 * 45 : 70 * 70) || wallOut(x, y, TOWER ? edge : 9, true) || inCloset(x, y, edge) || nearOpenSlit(x, y, R[i])));
+        const taken = !NOCOL && ((x - col.x) ** 2 + (y - col.y) ** 2 < keep * keep || (x - MACHINE.x) ** 2 + (y - MACHINE.y) ** 2 < (MACHINE.r + 10) ** 2) || (x - START.x) ** 2 + (y - START.y) ** 2 < (TOWER ? 45 * 45 : 70 * 70) || wallOut(x, y, TOWER ? edge : 9, true) || inCloset(x, y, edge);
+        if (!taken && !free) { free = true; fx = x; fy = y; }
+        fine = !taken && !nearOpenSlit(x, y, R[i]);
+      } while (++tries < 30 && !fine);
+      if (!fine && free) { x = fx; y = fy; }      // open vents that pull from far leave no still place: then a free one, never one in a wall or the closet
       X[i] = x; Y[i] = y; VX[i] = 0; VY[i] = 0;
     }
   });
@@ -421,7 +434,7 @@ function spawnIndoor(counts) {             // counts: pieces per zone; without t
 const BIG = { width: 7, cap: 1.4, flick: 12, kick: 0.05, walk: 0.12 }, SMALL = { width: 3, cap: 1.15, flick: 5, kick: 0.02, walk: 0.05 };      // what a level of each adds
 // The pulse (the pyramid): the first special ability, unlocked and upgraded with uranium. A ring that goes out from the player and
 // throws every piece it can see away from them; then it has to recharge.
-export const PULSE = { cost: 25, range: 230, speed: 900, push: 9000, least: 0.4, recharge: 20, stepCost: [10, 5], grow: 30, harder: 0.12, quicker: 0.9, wave: 0.35 };      // uranium to unlock; cm; cm/s the kick gives at the player, and cm/s² the ring keeps pushing with while it is on its way; share of both at the rim; s; an upgrade's first price and what each level adds; cm, share and factor a level of each brings; s the ring is on its way
+export const PULSE = { cost: 25, range: 110, speed: 450, push: 4500, least: 0.4, recharge: 20, stepCost: [10, 5], grow: 30, harder: 0.12, quicker: 0.9, wave: 0.35 };      // uranium to unlock; cm; cm/s the kick gives at the player, and cm/s² the ring keeps pushing with while it is on its way; share of both at the rim; s; an upgrade's first price and what each level adds; cm, share and factor a level of each brings; s the ring is on its way
 export const PULSE_ITEMS = [
   { id: 'pulse',       name: 'Pulse',           max: 1 },
   { id: 'pulseRange',  name: 'Wider pulse',     floor: 2 },
@@ -479,6 +492,10 @@ function pulsePush() {
 }
 export function applyStats() {
   stat.pulseR = PULSE.range + PULSE.grow * lvl.pulseRange; stat.pulseV = PULSE.speed * (1 + PULSE.harder * lvl.pulsePower); stat.pulseT = PULSE.recharge * Math.pow(PULSE.quicker, lvl.pulseCharge);
+  stat.ventReach = SLIT.reach + VENT.further * lvl.ventReach; for (let k = 0; k < NS; k++) {                       // every chute as wide as bought, and where it then stands on its wall
+    const s = SLITS[k], g = s.half * VENT.wider * lvl.ventWidth, [lo, hi] = s.room || [g, g], a = Math.min(lo, g + Math.max(0, g - hi)), b = Math.min(hi, g + Math.max(0, g - lo));      // cm more towards the lower and the higher x or y
+    SLF[k] = (a + b) / 2; SLH[k] = s.half + SLF[k]; if (s.nx) SLY[k] = s.y + (b - a) / 2; else SLX[k] = s.x + (b - a) / 2;
+  }
   stat.gustTime = GUST.time + GUST.longer * lvl.gustTime; stat.gustV = GUST.speed * (1 + GUST.harder * lvl.gustPower); stat.gustR = GUST.reach + GUST.further * lvl.gustReach; stat.gustT = GUST.recharge * Math.pow(GUST.quicker, lvl.gustCharge);
   const S = TOWER ? SMALL : BIG;                     // the pyramid sells many small steps
   broomHalf = 24 + S.width * lvl.width;              // 48 cm wide broom to start
@@ -756,8 +773,8 @@ export function stationAt() {             // the station the player is looking a
 const STATION_NAME = { broom: 'Workbench', air: 'Upgrades', plants: 'Pollution station', board: 'Notice board' };
 const shelfPots = k => { const out = []; building.spots.forEach((q, i) => { if (q.shelf === k) out.push(i); }); return out; };
 // What station k sells: { kind, title, scrap, organic, uranium, items: [{ id, name, tab, of, level, max, cost (scrap), organic and uranium (0 where
-// it costs none), can, maxed }] }. The workbench's things are on two tabs: [{ id: 'broom' | 'abilities', name }]; an item's `tab` says which,
-// and `of` which ability it belongs to ('pulse' | 'gust', '' for anything else). Other stations have no tabs.
+// it costs none), can, maxed }] }. The workbench's things are on three tabs: [{ id: 'broom' | 'abilities' | 'vents', name }]; an item's `tab` says
+// which, and `of` which ability it belongs to ('pulse' | 'gust', '' for anything else). Other stations have no tabs.
 // A locker: { kind, title, number, open, locked (it still wants its code), doc: { owner, title, text, reward } once open, else null }.
 // A notice board also: state 'bare' (nothing planted) | 'dormant' (the room's air is foul) | 'growing' | 'clear' (the note can be read), growth 0 … 1.
 export function stationMenu(k) {
@@ -771,9 +788,10 @@ export function stationMenu(k) {
     return { kind: S.kind, title: STATION_NAME[S.kind], scrap, organic, uranium, items: [{ id: 'pot', name: 'Potted plant', level: n, max: pots.length, cost: AIR.potScrap, organic: potCost(), can: !maxed && !potShort(), maxed }] }; }
   const special = S.kind === 'broom' ? abilityShop().map(({ u, of, c }) => { const max = u.max || MAX_LEVEL, maxed = lvl[u.id] >= max;      // the workbench also builds the special abilities, for uranium
     return { id: u.id, name: u.name, tab: 'abilities', of, level: lvl[u.id], max, cost: 0, organic: 0, uranium: c, can: !maxed && uranium >= c, maxed }; }) : [];
-  return { kind: S.kind, title: STATION_NAME[S.kind], scrap, organic, uranium, ...(special.length ? { tabs: [{ id: 'broom', name: 'Broom' }, { id: 'abilities', name: 'Abilities' }] } : {}),
-    items: [...S.buttons.map(b => { const u = UPGRADES.find(q => q.id === b.id) || TANK_ITEMS.find(q => q.id === b.id), maxed = lvl[u.id] >= MAX_LEVEL;
-      return { id: u.id, name: u.name, tab: S.kind, of: '', level: lvl[u.id], max: MAX_LEVEL, cost: cost(u), organic: 0, uranium: 0, can: !maxed && scrap >= cost(u), maxed }; }), ...special] };
+  const forScrap = (u, tab) => { const maxed = lvl[u.id] >= MAX_LEVEL; return { id: u.id, name: u.name, tab, of: '', level: lvl[u.id], max: MAX_LEVEL, cost: cost(u), organic: 0, uranium: 0, can: !maxed && scrap >= cost(u), maxed }; };
+  const vents = S.kind === 'broom' && NS ? VENT_ITEMS.map(u => forScrap(u, 'vents')) : [];      // and betters the vents
+  return { kind: S.kind, title: STATION_NAME[S.kind], scrap, organic, uranium, ...(special.length ? { tabs: [{ id: 'broom', name: 'Broom' }, { id: 'abilities', name: 'Abilities' }, ...(vents.length ? [{ id: 'vents', name: 'Vents' }] : [])] } : {}),
+    items: [...S.buttons.map(b => forScrap(UPGRADES.find(q => q.id === b.id) || TANK_ITEMS.find(q => q.id === b.id), S.kind)), ...special, ...vents] };
 }
 export function stationBuy(k, id) {       // buy that at station k: an upgrade, or a plant for the first empty pot of its shelf
   const S = STALLS[k]; if (!S) return false;
@@ -782,6 +800,7 @@ export function stationBuy(k, id) {       // buy that at station k: an upgrade, 
   if (S.kind === 'plants') return id === 'pot' && plantSlot(shelfPots(S.shelf).find(i => POG[i] < 0), false);
   const a = S.kind === 'broom' && abilityShop().find(q => q.u.id === id);
   if (a) { const { u, of, c } = a; if (lvl[u.id] >= (u.max || MAX_LEVEL) || uranium < c) return false; uranium -= c; lvl[u.id]++; changes++; applyStats(); if (of === 'gust') gustLeft = stat.gustTime; return true; }      // a gust just built or bettered starts full
+  const vent = S.kind === 'broom' && NS ? VENT_ITEMS.find(u => u.id === id) : null; if (vent) return purchase(vent);
   return S.buttons.some(b => b.id === id) && buyItem(id);
 }
 // Try a code (a string of digits) on the locker that is station k; one without a lock needs none. true when it opens, which it does once:
@@ -803,7 +822,7 @@ const openFirst = () => { for (const k of (level.building && level.building.open
 openFirst();
 export function openSlit(aimed = false, free = false, k = slitNear(aimed)) {
   if (k < 0 || slitOpen[k]) return false;
-  if (!free && slitCost() > 0) { if (scrap < SLIT.cost) { plantMsg = `opening a chute costs ${SLIT.cost} scrap`; plantMsgT = 2.5; return false; } scrap -= SLIT.cost; }
+  if (!free && slitCost() > 0) { if (scrap < SLIT.cost) { plantMsg = `opening a vent costs ${SLIT.cost} scrap`; plantMsgT = 2.5; return false; } scrap -= SLIT.cost; }
   slitOpen[k] = 1; slitLamp[k] = 1; changes++; return true;
 }
 export function useCollector() {
@@ -976,7 +995,7 @@ export function step(stepsLeft) {
   const suckMul = Math.min(1, col.capacity / Math.max(1, suckCount)) * col.strength * DT;
   const maxS2 = MAX_SPEED * MAX_SPEED;
   let moving = 0, inCone = 0, inSuck = 0, inPull = 0;
-  const loadR2 = (broomHalf + 70) * (broomHalf + 70);
+  const loadR2 = (broomHalf + 70) * (broomHalf + 70), ventR = stat.ventReach;
 
   for (let i = 0; i < N; i++) {
     let vx = VX[i], vy = VY[i], sucked = false;
@@ -1035,8 +1054,10 @@ export function step(stepsLeft) {
     }
     for (let k = 0; k < NS; k++) {                          // open chutes: towards a point just inside the wall
       if (!slitOpen[k]) continue;
-      const sx = SLX[k] - SLNX[k] * 12 - X[i], sy = SLY[k] - SLNY[k] * 12 - Y[i], d2 = sx * sx + sy * sy;
-      if (d2 < SLIT.reach * SLIT.reach && building.zoneAt(X[i], Y[i]) === SLITS[k].zone) { const d = Math.sqrt(d2), fall = 1 - d / SLIT.reach, f = SLIT.strength * DT * fall * (2 - fall) * im / d; vx += sx * f; vy += sy * f; sucked = true; }
+      let ax = SLX[k], ay = SLY[k]; const more = SLF[k];
+      if (more > 0) { const u = Math.max(-more, Math.min(more, (Y[i] - ay) * SLNX[k] - (X[i] - ax) * SLNY[k])); ax -= SLNY[k] * u; ay += SLNX[k] * u; }      // a widened one: the nearest such point of the stretch added to it, so it pulls along a front as much wider as its opening
+      const sx = ax - SLNX[k] * 12 - X[i], sy = ay - SLNY[k] * 12 - Y[i], d2 = sx * sx + sy * sy;
+      if (d2 < ventR * ventR && building.zoneAt(X[i], Y[i]) === SLITS[k].zone) { const d = Math.sqrt(d2), fall = 1 - d / ventR, f = SLIT.strength * DT * fall * (2 - fall) * im / d; vx += sx * f; vy += sy * f; sucked = true; }
     }
     {                                                       // the skirt: a hair of a slope away from every wall, so nothing rests hard against one
       const r = R[i], x = X[i], y = Y[i]; let gx = 0, gy = 0, g;
@@ -1515,7 +1536,7 @@ export const view = Object.freeze({
     // The supply closet (null where there is none): its inside x0 … y1; door { x, y, half, along, thick, nx, ny }, (nx, ny) the way in;
     // open 0 shut … 1 open. The tank fills anywhere inside it, and litter cannot cross its doorway.
     closet: CLOSET && Object.freeze({ x0: CLOSET.x0, y0: CLOSET.y0, x1: CLOSET.x1, y1: CLOSET.y1, door: Object.freeze({ ...CLOSET.door }), get open() { return doorOpen; } }),
-    slits: Object.freeze({ n: NS, X: SLX, Y: SLY, NX: SLNX, NY: SLNY, half: SLH, height: SLIT.height, open: slitOpen, lamp: slitLamp, reach: SLIT.reach, get cost() { return slitCost(); }, get near() { return carried ? -1 : slitNear(false); }, get swallowed() { return slitIn; } }),
+    slits: Object.freeze({ n: NS, X: SLX, Y: SLY, NX: SLNX, NY: SLNY, half: SLH, flat: SLF, height: SLIT.height, open: slitOpen, lamp: slitLamp, get reach() { return stat.ventReach; }, get cost() { return slitCost(); }, get near() { return carried ? -1 : slitNear(false); }, get swallowed() { return slitIn; } }),
     get done() { return roomsDone; }, of: NZ - ROOM0, get events() { return roomEvents; }, get lastRoom() { return lastRoom; },
   }) : null,
   // The pyramid's air (null elsewhere): oxygen in the tank and how much it holds; health and its most; foul: the air here cannot be

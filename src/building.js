@@ -30,6 +30,7 @@ export const FIT = {
   board: { z: 248, w: 104, h: 40 },                               // the board over each of the lift's doors
   unit: { u: -20, width: 150 },                                   // the oxygen unit and its console together: the middle of the wall they take, and how much
   window: { half: 95, z0: 50, z1: 262, least: 50, corner: 40, chute: 50, clear: 30, gap: 60 },      // a pane: half its width, sill, head; a stretch too short for one that wide takes one narrower, down to least. At least this far from a corner, a chute's slot, anything else on the wall, and the next pane
+  chute: { frame: 9, clear: 3 },                                  // a chute's steel surround, either side of its opening; and how near a widened one's surround may come to the next thing on its wall
   locker: { w: 46, h: 185, depth: 40 },                           // a steel locker, standing on the floor against a wall
   notice: { z: 140, w: 80, h: 60, planter: { z: 82, w: 70, h: 20, depth: 20 } },      // a notice board: its middle, its size; and the planter on the wall under it: its middle, its size
   reach: 170,                                                     // cm from the eye within which something on a wall can be clicked
@@ -154,6 +155,17 @@ function grid(L) {
       from = Math.max(from, hi);
     }
   } });
+  // How much wider every chute can get (the workbench widens them). room: the cm of wall its opening can take on, towards the lower and
+  // towards the higher x or y, before its surround comes within F.chute.clear of the next thing on that wall or of the room's corner.
+  for (const s of slits) {
+    const vert = s.nx !== 0, m = vert ? s.y : s.x, Z = zones[s.zone], edge = s.half + F.chute.frame + F.chute.clear; let lo = m - (vert ? Z.y0 : Z.x0) - edge, hi = (vert ? Z.y1 : Z.x1) - m - edge;
+    const next = (a, b) => { if (b <= m) lo = Math.min(lo, m - edge - b); else if (a >= m) hi = Math.min(hi, a - m - edge); else lo = hi = 0; };
+    const hung = (o, u, wide) => { if (o === s || o.nx !== s.nx || o.ny !== s.ny || (vert ? o.x !== s.x : o.y !== s.y)) return; const q = along(o, u), c = vert ? q.y : q.x; next(c - wide / 2, c + wide / 2); };
+    for (const o of shelves) hung(o, 0, o.width); for (const o of stations) hung(o, o.kind === 'air' ? F.unit.u : 0, o.kind === 'air' ? F.unit.width : o.width);
+    for (const o of [...lockers, ...boards, ...windows.map(w => ({ ...w, w: w.half * 2 })), ...slits.map(q => (q === s ? q : { ...q, w: q.half * 2 }))]) hung(o, 0, o.w);
+    if (closet && (vert ? (s.nx > 0 ? closet.x0 <= 0 : closet.x1 >= W) : (s.ny > 0 ? closet.y0 <= 0 : closet.y1 >= H))) next(vert ? closet.ey0 : closet.ex0, vert ? closet.ey1 : closet.ex1);
+    s.room = [Math.max(0, lo), Math.max(0, hi)];
+  }
   return { kind: 'grid', height: B.height, wall: t, walls, core, zones, doors, pots: [], spots, shelves, signs, stations, fit: F, slits, lockers, boards, windows, closet, charger: B.charger ? { ...B.charger } : null, zoneAt };
 }
 export const building = plan(level);

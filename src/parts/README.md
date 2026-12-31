@@ -69,13 +69,23 @@ A room full of litter is mostly litter on the screen, and what the litter hides 
    writes is never nearer (`EXT_conservative_depth`), which lets the GPU drop a hidden pixel before shading it. `kit.settle()` comes first:
    a GPU that works in tiles (Apple's) puts off shading opaque surfaces until it knows which are seen, and until one draw across the screen
    makes it settle that, it does not test the litter against them. Every sample a piece shows in is marked in the stencil (1).
+   Before `settle()` come the blockers. A GPU that works in tiles cannot hide one piece of litter behind another, in whatever order they
+   are drawn: a depth that a shader writes is not known until the shader has run. Across a full floor seen from standing height it
+   shaded three pixels of litter for every one that showed. So each piece has a small cone of plain triangles inside it, written to the
+   depth buffer alone: plain geometry, whose depth the GPU knows at once, and what lies behind it is dropped unshaded. A blocker fits
+   inside its piece whatever the piece's seed, and stays clear of the outline by more than the pixels that outline is smoothed over, so
+   the piece itself always covers it and no pixel changes (`litter.js` has the sizes and the reasoning).
 3. The floor (`drawFloor`: indoors `building.js`). Under the litter it is hidden before it is shaded. It takes the mark off the samples it
    shows in (the stage sets that up; a floor draws as it would in `drawOpaque`). Outdoors the ground stays in step 1: it blends water
    over itself, which must not land on litter.
 4. Contact shadows (`drawOnFloor`), blended on the samples that carry no mark. A floor covered in litter has several under every piece.
 
 The picture is the one that floor, contact shadows, litter in that order would give; on an Apple M2 a littered room takes 15 to 40 % less
-GPU time. Without the extension the litter is shaded in full as before, and the rest still holds. The pieces are uploaded nearest first
+GPU time, and the blockers take a further 9 to 13 % off a littered floor of the pyramid (nothing outdoors, where the litter is sparse).
+Without the extension the litter is shaded in full as before and gets no blockers, and the rest still holds.
+To check the blockers after changing a shape: the same views with `--extra "blockers=0"` and with `--extra "blockers=show"`, which
+draws them bright red, must be the same pictures (`python3 tools/shotdiff.py a b` prints `largest difference: 0`). Use views from far
+and near, straight down, and with `msaa=0` and `scale=0.5`. The pieces are uploaded nearest first
 (that is what `update` needs `frame.eye` for): a GPU that draws at once can then hide a far piece behind a near one before shading it.
 
 ## frame

@@ -179,9 +179,10 @@ node tools/cost.mjs --extra "level=10&cam=60,1365,120,-39,-12"
 ```
 
 times it again with one scene part left out each time, which shows where the time goes. At
-full quality on an Apple M2 at 3024×1964, about two fifths of a frame of a littered floor are
-passes that every frame pays for (the anti-aliased scene target and bloom) and about two
-fifths are the litter. How litter, floor and walls are drawn so that what is hidden costs
+full quality on an Apple M2 at 3024×1964, a littered floor takes the graphics card about
+18.5 ms. Over two fifths of that are passes that every frame pays for whatever is in view
+(four-times anti-aliasing 4.8 ms, bloom 1.2 ms, the final pass 1.9 ms), a third is the litter
+and the rest the room. How litter, floor and walls are drawn so that what is hidden costs
 nothing is in `src/parts/README.md`, under "Litter, floor, contact shadows".
 
 ## Layout

@@ -11,6 +11,14 @@
 // quad is behind what has been drawn before it runs the shader. The picture does not change (an edge pixel here and there falls the
 // other way, because the rays are rounded differently). The pieces are drawn nearest first, for the GPUs that draw at once, where a
 // near piece then hides a far one in the same way; an Apple GPU, measured, gains nothing from the order and loses nothing by it.
+//
+// That is because a GPU that works in tiles cannot test one piece against another: the depth a shader writes is not known until the
+// shader has run. In a room full of litter seen from standing height it shades three pixels of litter for every one that is seen. So
+// each piece first gets a blocker: a small cone of plain triangles inside it, its point towards the eye, drawn into the depth buffer
+// alone (ART.block, and `block` in createPrograms). Its depth is known without running anything, so the pixels of the pieces behind it
+// are dropped before they are shaded. A blocker never shows and changes no pixel: it lies inside its piece, clear of the outline by more
+// than the pixels over which that outline is smoothed, so the piece always covers all of it, nearer. `?blockers=0` leaves them out, and
+// `?blockers=show` draws them bright red: if any red is left in the picture, a blocker is too large.
 import { srgb, gain } from '../look.js';
 
 const ART = {
@@ -21,6 +29,11 @@ const ART = {
   cull: {                                      // see the top of this file
     front: 1.12,                               // how far in front of a piece's centre its quad stands, radii: past everything the shape can reach (the apple's stalk comes to 1.08)
     step: 4, buckets: 1024,                    // nearest first: the pieces are sorted by distance from the eye in steps of this many cm, and all those beyond the last step together
+  },
+  block: {                                     // the blockers: see the top of this file
+    sides: 12,                                 // corners round the base of the cone
+    edge: 1.5,                                 // pixels kept between a blocker and the outline of its piece (at least 1.21: see createPrograms)
+    slack: 0.01,                               // taken off the radius worked out for each shape (radii)
   },
   counts: { planes: 14, folds: 4, cells: 24 }, // cut faces per paper/foam piece; long folds and small crushed facets per wad (each costs a few instructions per pixel)
   detail: [0.18, 0.50],                        // cycles per pixel at which fine detail starts to fade … is gone
@@ -137,7 +150,8 @@ const FACE = fib(PLANES, 0).map(rough), CELL = fib(CELLS, 0.5).map(rough), FOLD 
 // orange: type 2 is a rotten orange, not a plastic bag. uranium: type 4 is a uranium pellet, not a foam chunk, and the pulse can light the
 // pieces. Settled when the shaders are built: the others' source is the same either way.
 // conservative: the browser has EXT_conservative_depth.
-function createPrograms({ look, kit }, orange, uranium, conservative) {
+// blockers: false for none, 'show' to draw them in red.
+function createPrograms({ look, kit }, orange, uranium, conservative, blockers) {
   const L = look.litter, g = kit.glsl, A = ART, O = A.orange, U = A.uranium, avg = c => c[0].map((x, i) => (x + c[1][i]) / 2);
   const pick = a => `(ty == 0 ? ${g(a[0])} : ty == 1 ? ${g(a[1])} : ty == 2 ? ${g(a[2])} : ty == 3 ? ${g(a[3])} : ${g(a[4])})`;
   const table = (name, rows) => `const vec3 ${name}[${rows.length}] = vec3[${rows.length}](${rows.map(g).join(',')});\n`;
@@ -450,6 +464,55 @@ void main(){
   o = vec4(${uranium ? '(applyFog(col, wp) + emit*clear)*dim' : 'applyFog(col, wp)'}, h.a);
 }`, { extensions: conservative ? ['GL_EXT_conservative_depth'] : [] });
 
+  // ── blockers (the top of this file). For each type an ellipsoid, as three half-axes in the piece's own frame, that is inside the shape
+  // whatever its seed and however it lies, and the pixels each half-axis gives up so that the blocker stays clear of the outline. These
+  // follow `solve`: whoever changes a shape there changes its line here.
+  //   A pixel shows the whole of a piece (coverage 1, so that it covers every sample a blocker has written) where its ray passes half a
+  // pixel or more inside the outline: `solve` gives every shape's coverage as that distance plus a half (for flat faces too: the way
+  // through a rounded shape shrinks towards its outline no faster than gapCover's straight line). A pixel's ray is at most 0.71 pixels
+  // from any of its samples: 1.21 pixels in all, which is what ART.block.edge has to exceed. The same distance keeps the blocker behind
+  // the depth the pixel writes.
+  const K = A.block, AP = A.apple, CS = A.can.size;
+  const least = f => { let lo = 0, hi = 1; for (let i = 0; i < 40; i++) { const q = (lo + hi) / 2; if (f(q) >= q) lo = q; else hi = q; } return lo; };   // f(q): the smallest outline a ray can meet that passes within q of the centre. The largest q that is no larger than it
+  const ball = r => ({ axes: [r - K.slack, r - K.slack, r - K.slack], lose: K.edge });
+  // An ellipsoid with every half-axis shortened by m is not m inside the first one all round, only this share of it (the least, over all
+  // directions, of the difference between the two widths; taken at the most a blocker is ever shortened by, where it is smallest): so
+  // each half-axis gives up that much more.
+  const ellipsoid = axes => {
+    const q = axes.map(x => x - K.slack), m = 0.65 * Math.min(...q), wide = (h, v) => Math.hypot(h[0] * v[0], h[1] * v[1], h[2] * v[2]); let share = 1;
+    for (let i = 0; i <= 48; i++) for (let j = 0; j <= 48; j++) { const a = i / 48 * Math.PI / 2, b = j / 48 * Math.PI / 2, v = [Math.sin(a) * Math.cos(b), Math.sin(a) * Math.sin(b), Math.cos(a)]; share = Math.min(share, (wide(q, v) - wide(q.map(x => x - m), v)) / m); }
+    return { axes: q, lose: K.edge / share };
+  };
+  const appleBody = least(q => {               // the hollow round the stem is the deepest place
+    let m = 1;
+    for (let i = 0; i <= 2000; i++) { const z = i / 1000 - 1, th = Math.acos(z) / AP.dimpleWidth, t = Math.min(1, Math.max(0, (-z - 0.2) / 0.8)); m = Math.min(m, AP.radius * (1 - AP.dimple * Math.exp(-th * th) * q * q - 0.05 * t * t * (3 - 2 * t))); }
+    return m;
+  });
+  const biteFar = Math.hypot(...AP.biteAt), shift = Math.max(0, (appleBody - biteFar + AP.biteSize) / 2);     // a bitten apple: the largest ball inside the body that the bite does not reach has its centre this far from the apple's, away from the bite
+  // The can: its wall is never dented deeper than `dent`, and its slanted ends never lean more than `tilt` either way: the ellipsoid touches the
+  // most dented wall all round its middle and reaches as far along the can as the most slanted end allows.
+  const canX = CS[0] * (1 - A.can.dent), canY = CS[1] * (1 - A.can.dent), canZ = Math.sqrt(Math.max(CS[2] * CS[2] - A.can.tilt * A.can.tilt * (canX * canX + canY * canY), 0));
+  const sets = [
+    ball(A.paper.planes[0]),                   // inside the nearest a facet can be
+    ellipsoid([canX, canY, canZ]),
+    ball(orange ? least(q => O.radius * (1 - q * q * (L.orange.lump / 2 + O.flat))) : least(q => 1 - L.bag.lump * (0.45 + 0.55 * q * q))),
+    ball(appleBody),
+    ball(uranium ? U.radius : A.foam.planes[0]),
+  ], bitten = ball(appleBody - shift);
+  const block = conservative && blockers ? kit.program('litter blocker', INPUT + TURN + `
+void main(){
+  int ty = int(aS.x); vec3 at = vec3(0.0), ax = ${pick(sets.map(e => e.axes))}; float lose = ${pick(sets.map(e => e.lose))};
+  if (ty == 3 && fract(fract(aS.x)*57.3) < ${g(AP.bite + 0.001)}) { ax = ${g(bitten.axes)}; at = ${g(AP.biteAt.map(x => -x / biteFar * shift))}; }   // rather one apple too many taken for bitten than one too few
+  vec3 mid = seat(); float r = aI.w, d = length(mid - uEye), px = 2.0*d/(uP[1][1]*uResolution.y*r);       // px: one pixel in radii, as the pieces' own shader has it
+  ax -= lose*px;
+  // Seen from the eye, an ellipsoid's outline is a ring round its middle, across g: the line of sight as the ellipsoid, made a ball, would
+  // see it. The base of the cone is that ring, and its point (aPos 0, 0) is where the ellipsoid comes nearest the eye.
+  vec3 c = mid + turn(aQ, at)*r, g = normalize(unturn(aQ, c - uEye)/max(ax, 1e-3));
+  vec3 e1 = normalize(cross(g, abs(g.z) < 0.9 ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0))), e2 = cross(g, e1);
+  // None for a piece that would get one under a pixel wide, nor for one so near that its quad is held at the near plane, where its depth is the quad's and no longer its own.
+  gl_Position = min(ax.x, min(ax.y, ax.z)) > px && d - ${g(A.cull.front)}*r > ${g(2 * look.camera.near)} ? uVP*vec4(c + turn(aQ, ax*(e1*aPos.x + e2*aPos.y - g*(1.0 - dot(aPos, aPos))))*r, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+}`, `out vec4 o; void main(){ o = vec4(${blockers === 'show' ? '60.0' : '0.0'}, 0.0, 0.0, 1.0); }`) : null;
+
   const depth = kit.program('litter shadow', INPUT + TURN + VARY('out') + `
 flat out float vSeed;
 void main(){
@@ -513,12 +576,13 @@ void main(){
   if (a*vK.x <= 0.0) discard;
   o = vec4(${g(L.uranium.pool)}*(${g(L.uranium.poolGain)}*a*vK.x*(1.0 - fogAmount(vW))), 0.0);
 }`);
-  return { prog, depth, contact, halo, glow };
+  return { prog, depth, contact, halo, glow, block };
 }
 
 export function createLitter({ gl, look, layout, kit }) {
   const L = look.litter, A = ART, conservative = !!gl.getExtension('EXT_conservative_depth');
-  let prog = null, depth = null, contact = null, halo = null, glow = null, orange = false, uranium = false;      // built at the first update, once the view tells what types 2 and 4 are
+  const asked = new URLSearchParams(globalThis.location ? location.search : '').get('blockers'), blockers = asked === '0' ? false : asked === 'show' ? 'show' : true;
+  let prog = null, depth = null, contact = null, halo = null, glow = null, block = null, fan = null, orange = false, uranium = false;      // built at the first update, once the view tells what types 2 and 4 are
 
   // ── orientation: a quaternion x, y, z, w in Q. These functions work on Q in place, so nothing is allocated per frame.
   const Q = new Float64Array(4);
@@ -571,11 +635,15 @@ export function createLitter({ gl, look, layout, kit }) {
     for (let i = 0, o = 0; i < n; i++, o += STRIDE) { const to = slot[step[i]]++ * STRIDE; for (let j = 0; j < STRIDE; j++) near[to + j] = now[o + j]; }
   }
   function build(v) {
-    orange = v.types[2].name === 'rotten orange'; uranium = !!v.types[4].rare; ({ prog, depth, contact, halo, glow } = createPrograms({ look, kit }, orange, uranium, conservative));
+    orange = v.types[2].name === 'rotten orange'; uranium = !!v.types[4].rare; ({ prog, depth, contact, halo, glow, block } = createPrograms({ look, kit }, orange, uranium, conservative, blockers));
     const max = v.X.length + v.FX.length;
     now = new Float32Array(max * STRIDE); was = new Float32Array(max * STRIDE); near = new Float32Array(max * STRIDE); step = new Uint16Array(max); buf = kit.buffer(now, gl.DYNAMIC_DRAW);
     const at = (loc, size, offset) => ({ loc, size, buffer: buf, stride: STRIDE, offset, divisor: 1 });
     mesh = kit.mesh({ mode: gl.TRIANGLE_STRIP, count: 4, attributes: [{ loc: 0, size: 2, data: kit.QUAD }, at(1, 4, 0), at(2, 2, 4), at(3, 4, 6), at(4, 2, 10)] });
+    if (block) {                               // a blocker: the point, then the corners of the base, the first of them again to close it
+      const n = A.block.sides, xy = [0, 0]; for (let k = 0; k <= n; k++) xy.push(Math.cos(k % n * 2 * Math.PI / n), Math.sin(k % n * 2 * Math.PI / n));
+      fan = kit.mesh({ mode: gl.TRIANGLE_FAN, count: n + 2, attributes: [{ loc: 0, size: 2, data: new Float32Array(xy) }, at(1, 4, 0), at(2, 2, 4), at(3, 4, 6)] });
+    }
     if (uranium) {
       gems = new Float32Array(max * GEM); gemBuf = kit.buffer(gems, gl.DYNAMIC_DRAW);
       const gem = (loc, size, offset) => ({ loc, size, buffer: gemBuf, stride: GEM, offset, divisor: 1 });
@@ -646,6 +714,10 @@ export function createLitter({ gl, look, layout, kit }) {
     drawShadow() { gl.useProgram(depth.p); lush(depth); mesh.draw(count); },
     // The pieces, each marking in the stencil the samples it shows in.
     drawOpaque() {
+      if (block) {                             // the blockers, into the depth buffer alone: before settle(), which makes them count
+        gl.useProgram(block.p); lush(block); if (blockers !== 'show') gl.colorMask(false, false, false, false);
+        fan.draw(count); gl.colorMask(true, true, true, true);
+      }
       kit.settle();
       gl.useProgram(prog.p); lush(prog); if (uranium) { gl.uniform4fv(prog.u.uPulse, ring); gl.uniform4fv(prog.u.uHole, well); gl.uniform1f(prog.u.uHoleOn, wellOn); }
       gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);         // smooth outlines; a no-op without MSAA
@@ -666,6 +738,6 @@ export function createLitter({ gl, look, layout, kit }) {
       gl.useProgram(glow.p); gemMesh.draw(gemCount);
       gl.useProgram(halo.p); gemMesh.draw(gemCount);
     },
-    dispose() { if (mesh) mesh.dispose(); if (gemMesh) { gemMesh.dispose(); gl.deleteBuffer(gemBuf); } gl.deleteBuffer(buf); gl.deleteTexture(tex); for (const p of [prog, depth, contact, halo, glow]) if (p) gl.deleteProgram(p.p); },
+    dispose() { if (mesh) mesh.dispose(); if (fan) fan.dispose(); if (gemMesh) { gemMesh.dispose(); gl.deleteBuffer(gemBuf); } gl.deleteBuffer(buf); gl.deleteTexture(tex); for (const p of [prog, depth, contact, halo, glow, block]) if (p) gl.deleteProgram(p.p); },
   };
 }

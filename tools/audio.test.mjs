@@ -156,7 +156,7 @@ for (const [n, L] of Object.entries(SOUND.music.levels)) test(`music of level ${
   assert.ok(count[0] <= 3.5 && count[0.3] < count[0.6] && count[0.6] < count[1] && count[1] < 26, JSON.stringify(count));      // notes in 8 bars: grows, never busy
 });
 
-test('every cue the director can give has a limit on its voices', () => { for (const name of ['tool-swap', 'gate-prompt', 'leaving', 'arrived', 'ghost', 'milestone', 'wiping', 'dug', 'helper-banked', 'paw', 'sniff', 'snore', 'motif', 'pad', 'jet-ignite', 'landing', 'touch-down', 'jet-dry', 'jet-full', 'room-clean', 'potted', 'tick', 'breath', 'banked-rare', 'pulse', 'pulse-ready', 'pulse-bought', 'gust-start', 'gust-dry', 'gust-refused', 'gust-full', 'gust-bought', 'locker-open', 'locker-wrong', 'wheel-tick', 'ivy-planted', 'note-clear', 'ivy-rustle']) assert.ok(SOUND.voices[name] > 0, name); });
+test('every cue the director can give has a limit on its voices', () => { for (const name of ['tool-swap', 'gate-prompt', 'leaving', 'arrived', 'ghost', 'milestone', 'wiping', 'dug', 'helper-banked', 'paw', 'sniff', 'snore', 'motif', 'pad', 'jet-ignite', 'landing', 'touch-down', 'jet-dry', 'jet-full', 'room-clean', 'potted', 'tick', 'breath', 'banked-rare', 'pulse', 'pulse-ready', 'pulse-bought', 'gust-start', 'gust-dry', 'gust-refused', 'gust-full', 'gust-bought', 'hole', 'hole-shut', 'hole-ready', 'hole-bought', 'hole-refused', 'locker-open', 'locker-wrong', 'wheel-tick', 'ivy-planted', 'note-clear', 'ivy-rustle']) assert.ok(SOUND.voices[name] > 0, name); });
 
 // The jetpack. The sim refuels on the ground only; heights in cm, fuel in seconds of thrust.
 const jets = seen => names(seen).filter(n => /^jet|^landing|^touch/.test(n));
@@ -292,6 +292,43 @@ test('pyramid: a load or a restart while the pulse recharges is silent, and so i
 test('pyramid: building the pulse has a cue of its own, its upgrades the usual one', () => {
   const r = inPyramid(({ sim, director, run }) => { const d = director(); sim.set({ uranium: 100 }); run(d, 5); const out = [sim.stationBuy(0, 'pulse'), run(d, 60)]; return [...out, sim.stationBuy(0, 'pulseRange'), run(d, 60)]; }, 7);
   assert.deepEqual(r, [true, ['pulse-bought'], true, ['bought']]);
+});
+
+// The black hole. Thrown from (330, 200) facing west it lands on open floor; what it swallows is heard as any other banked piece
+test('pyramid: the black hole is heard when it is thrown, when it begins to close and when it is ready again, once each; a press that throws nothing is heard as refused; its hum follows the hole', () => {
+  const r = inPyramid(({ sim, view, director, run, frame }) => {
+    const d = director(), out = { seen: [], hum: {} }; let k = 0;
+    const go = n => { for (; n > 0; n--, k++) { const f = frame(d); for (const e of f.events) if (/^hole/.test(e.type)) out.seen.push([e.type, k, ...(e.type === 'hole' ? [e.strength, e.fly] : e.type === 'hole-shut' ? [e.strength, e.shut] : [])]); out.hum[k] = [f.hole, f.holeSize, +f.holeLeft.toFixed(3)]; } };
+    run(d, 5); sim.set({ lvl: { hole: 1 } }); out.staged = run(d, 30).filter(n => /^hole/.test(n)); sim.set({ x: 330, y: 200, yaw: Math.PI }); run(d, 2);
+    out.rest = (f => [f.hole, f.holeSize, f.holeLeft])(frame(d)); out.thrown = sim.set({ hole: 1 }); go(60); out.again = sim.set({ hole: 1 }); go(60 * 34); out.swallowed = view.hole.total;
+    out.hum = [10, 120, 300, 315, 340].map(k => out.hum[k]); return out; });
+  assert.deepEqual(r.staged, []); assert.deepEqual(r.rest, [0, 0, 1]); assert.equal(r.thrown, true); assert.equal(r.again, false); assert.ok(r.swallowed > 3, `swallowed ${r.swallowed}`);
+  assert.deepEqual(r.seen.map(e => e[0]), ['hole', 'hole-refused', 'hole-shut', 'hole-ready']);
+  const [thrown, refused, shut, ready] = r.seen; assert.deepEqual(thrown, ['hole', 0, 26 / 62, 0.45]); assert.equal(refused[1], 60);
+  assert.ok(Math.abs(shut[1] - 305) <= 1, `closing at frame ${shut[1]}`); assert.deepEqual(shut.slice(2), [26 / 62, 0.35]); assert.ok(Math.abs(ready[1] - 1799) <= 2, `ready at frame ${ready[1]}`);
+  // in flight; open; still open with little time left; closing; gone
+  assert.deepEqual(r.hum[0], [0, 0, 1]); assert.deepEqual(r.hum[1], [1, 26 / 62, 0.687]); assert.deepEqual(r.hum[2], [1, 26 / 62, 0.087]);
+  assert.ok(r.hum[3][0] > 0.2 && r.hum[3][0] < 0.8, `closing: ${r.hum[3][0]}`); assert.deepEqual(r.hum[4], [0, 0, 1]);
+});
+
+test('pyramid: what the black hole swallows is heard piece by piece, like what goes down a vent', () => {
+  const r = inPyramid(({ sim, view, director, frame }) => {
+    const d = director(), out = { banked: 0, most: 0 }; for (let k = 0; k < 5; k++) frame(d); sim.set({ lvl: { hole: 1 }, x: 330, y: 200, yaw: Math.PI }); frame(d); frame(d); sim.set({ hole: 1 });
+    for (let k = 0; k < 60 * 7; k++) { const n = frame(d).events.filter(e => e.type === 'banked').length; out.banked += n; out.most = Math.max(out.most, n); } out.swallowed = view.hole.total; return out; });
+  assert.ok(r.swallowed >= 15, JSON.stringify(r)); assert.equal(r.banked, r.swallowed); assert.ok(r.most <= 4, `${r.most} in one frame`);
+});
+
+test('pyramid: a load or a restart while the black hole is out is silent (it does not even close), and so is the first frame', () => {
+  const r = inPyramid(({ sim, director, run }) => {
+    let d = director(); const out = {}, holes = seen => seen.filter(n => /^hole/.test(n)), fire = () => { sim.restart(); run(d, 2); sim.set({ lvl: { hole: 1 }, x: 330, y: 200, yaw: Math.PI }); run(d, 2); sim.set({ hole: 1 }); return holes(run(d, 30)); };
+    out.fired = fire(); const kept = JSON.parse(JSON.stringify(sim.snapshot())); sim.restore(kept); out.restored = holes(run(d, 60)); out.again = fire(); sim.restart(); out.restarted = holes(run(d, 60));
+    fire(); d = director(); out.first = holes(run(d, 60)); return out; });
+  assert.deepEqual(r, { fired: ['hole'], restored: [], again: ['hole'], restarted: [], first: [] });
+});
+
+test('pyramid: building the black hole has a cue of its own, its upgrades the usual one', () => {
+  const r = inPyramid(({ sim, director, run }) => { const d = director(); sim.set({ uranium: 100 }); run(d, 5); const out = [sim.stationBuy(0, 'hole'), run(d, 60)]; return [...out, sim.stationBuy(0, 'holeSize'), run(d, 60), sim.stationBuy(0, 'holeCharge'), run(d, 60)]; }, 7);
+  assert.deepEqual(r, [true, ['hole-bought'], true, ['bought'], true, ['bought']]);
 });
 
 // The gust. cues(d, n): [type, frame] of the gust's own events in n frames

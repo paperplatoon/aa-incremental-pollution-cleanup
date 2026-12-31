@@ -86,7 +86,7 @@ Three games share the code, picked by the address:
     sells a wider pulse (+30 cm), a stronger one (+12% a level) and a faster recharge (10
     uranium, then 5 more each level); four levels of the first two about double its ring and
     its throw. All its numbers are `PULSE` in `src/sim.js`.
-    The second is the gust (25 uranium as well: the top floor has enough for one of the two):
+    The second is the gust (25 uranium as well: the top floor has enough for one of the three):
     while Q is held the left hand blows a fan of air along the floor ahead, and what lies in
     the fan takes up the speed of the air there (light pieces soonest), but not through walls.
     A piece takes some of the wind out of what lies behind it (`lanes`, `shade`), so the air
@@ -96,10 +96,33 @@ Three games share the code, picked by the address:
     empty); one that ran out wants the key let go and half a second of air before it blows
     again. From the second floor down the workbench sells a longer gust (+0.75 s), a stronger
     one (faster air), a further one (+35 cm) and a faster recharge, priced like the pulse's.
-    All its numbers are `GUST` in `src/sim.js`; the picture is `src/parts/gust.js`. The
+    All its numbers are `GUST` in `src/sim.js`; the picture is `src/parts/gust.js`.
+    The third is the black hole (25 uranium again): C tosses a small dark ball 190 cm ahead,
+    where it lands 0.45 s later and opens a hole in the floor for 5 s. Litter within three
+    times the hole's radius, and in its line of sight, is drawn in on a spiral; what crosses
+    the rim rolls down the funnel and is banked like what goes down a chute, each piece in
+    the purse of its kind (the falling pieces are `view.F*`; `FK` says which fall, and
+    `updateFalling` rolls these down the funnel `wellZ`). The broom can sweep more into it
+    while it is open. The ball stops short of a wall and is moved off one beside it; where it
+    still does not fit (a corner, the gap between the closet and the lift), or would have had
+    to fly through a wall to get there, it lands nearer, at the player's feet if it must, and
+    in a nook too small even for that at the nearest spot that has room (`throwHole`,
+    `clearOf`, `clearNear`): from open floor a throw is never refused. The hole does not pull
+    through walls, and it never opens inside the supply closet: thrown from in there it goes
+    out through the doorway, and a press that cannot do that is refused. It recharges for
+    30 s from the throw.
+    Before any upgrade it is a modest one: a hole 26 cm in radius that takes 21 to 31 pieces
+    of a covered floor. From the second floor down the workbench sells a bigger hole (+4.5 cm
+    of radius a level, its pull reaching three times that: 115 to 139 pieces at level 8) and
+    a faster recharge (a tenth less each level: 12.9 s at level 8), priced like the pulse's.
+    All its numbers are `HOLE` in `src/sim.js`; the picture is `src/parts/hole.js` (colours
+    in `look.hole`); the opening in the floor and the litter's contact shadows follow
+    `view.pit`; its sounds are the `hole*` settings in `src/audio/engine.js`, where the hum
+    follows the hole itself (`frame.hole`), so a pause or a reset leaves none behind. The
     workbench's menu has three tabs, Broom, Abilities and Vents (`tabs` in `stationMenu`;
-    Tab or the arrow keys switch, the digits 1 to 9 buy the cards in order). A menu that is
-    larger than the window is drawn smaller, whole (`drawStation` in `src/hud.js`).
+    Tab or the arrow keys switch, the digits 1 to 9 buy the cards in order). The abilities
+    take a row each; a menu that is larger than the window is drawn smaller, whole
+    (`drawStation` in `src/hud.js`).
   - windows in the outside walls (`view.building.windows`), 190 cm wide from a 50 cm sill
     nearly to the ceiling, or, where that
     does not fit, one narrower (at least 100 cm), wherever a stretch of wall is clear of corners, chutes,
@@ -135,6 +158,31 @@ node --test tools/
 ```
 
 On Node 22 that runs `tools/index.js`, which lists the test files: add a new one there.
+
+## Speed
+
+The game keeps its own frame rate. `src/gfx/governor.js` watches the time between frames and
+steps down, or back up, a ladder of settings in `src/gfx/quality.js` (resolution first, then
+anti-aliasing, shadows and bloom). Add `&dev` to the address to see frames per second, the
+time the simulation takes and the rung in use; `&q=high`, or a rung number, holds one setting.
+
+Nearly all of a frame is the graphics card's work. With the local server running:
+
+```bash
+node tools/bench.mjs --poses summit --extra "level=10&cam=60,1365,120,-39,-12"
+```
+
+times a view as the page draws it (here the great hall of the fifth floor from a corner), and
+
+```bash
+node tools/cost.mjs --extra "level=10&cam=60,1365,120,-39,-12"
+```
+
+times it again with one scene part left out each time, which shows where the time goes. At
+full quality on an Apple M2 at 3024×1964, about two fifths of a frame of a littered floor are
+passes that every frame pays for (the anti-aliased scene target and bloom) and about two
+fifths are the litter. How litter, floor and walls are drawn so that what is hidden costs
+nothing is in `src/parts/README.md`, under "Litter, floor, contact shadows".
 
 ## Layout
 

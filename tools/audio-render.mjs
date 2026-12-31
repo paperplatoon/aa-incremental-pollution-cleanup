@@ -143,6 +143,22 @@ for (const seed of [5, 6, 7]) { add(`gust-busy-${seed}-no-pulse`, { ...gale, see
 for (const name of ['dry', 'refused', 'full', 'bought']) add(`gust-busy-5-${name}`, { ...busy, seed: 5, events: [...stream, [2, `gust-${name}`, {}]] });
 add('gust-scene', { place: 6, level: 6, mode: 'office', music: true, ambience: true, seconds: 24, kept: { lvl: { gust: 1, pulse: 1 }, x: 200, y: 200, yaw: 1 }, script: [[1, { gust: true }], [2, { pulse: 1 }], [6, { gust: false }], [19, { gustLeft: 0.2 }], [19.2, { gust: true }], [20, { gust: false }]] });      // the real game and director: held until it runs dry, full 12 s later, then asked for with too little air
 
+// The black hole, level 6. Its moments alone (the throw holds the flight and the landing; the closing is a cue of its own), at its first size and at its largest; its hum, steady, and over a
+// whole hole (opening, 5 s with its time running out, closing); then all of it in the middle of the busy sweeping, alone and landing at the very moment the pulse goes off; then in the real game
+const small = 26 / 62, thrown = { fly: 0.45, strength: small }, shut = { shut: 0.35, strength: small };
+cue('hole', 'hole', thrown, P6); cue('hole-largest', 'hole', { fly: 0.45 }, P6); cue('hole-shut', 'hole-shut', shut, { place: 6, seconds: 1.5 }); cue('hole-shut-largest', 'hole-shut', { shut: 0.35 }, { place: 6, seconds: 1.5 });
+for (const name of ['ready', 'bought', 'refused']) cue(`hole-${name}`, `hole-${name}`, {}, P6);
+add('hole-hum', { place: 6, seconds: 5, frame: { hole: 1, holeSize: small } }); add('hole-hum-largest', { place: 6, seconds: 5, frame: { hole: 1, holeSize: 1 } });
+// from: the second it is thrown. Its frames: opening over 0.3 s, open, closing over 0.35 s
+const whole = (from, size) => { const land = from + 0.45, close = land + 4.65, step = 1 / 60, at = [];
+  for (let t = land; t < close + 0.35; t += step) { const up = Math.min(1, (t - land) / 0.3), down = Math.min(1, (close + 0.35 - t) / 0.35), ease = v => v * v * (3 - 2 * v); at.push([t, t + step, { hole: ease(Math.min(up, down)), holeSize: size, holeLeft: 1 - (t - land) / 5 }]); }
+  return { frames: at, events: [[from, 'hole', { fly: 0.45, strength: size }], [close, 'hole-shut', { shut: 0.35, strength: size }]] }; };
+for (const [name, size] of [['hole-whole', small], ['hole-whole-largest', 1]]) { const W = whole(0.5, size); add(name, { place: 6, seconds: 7.5, frames: W.frames, events: W.events }); }
+const long = { ...busy, seconds: 8, frames: [[0.3, 7, busy.frames[0][2]]] }, falling = Array.from({ length: 40 }, (_, i) => [2.5 + i / 9, 'banked', i % 10 === 5 ? uranium : { organic: i % 2 === 0 }]), open = whole(2, small);
+for (const seed of [5, 6, 7]) { const all = { ...long, seed, frames: [...long.frames, ...open.frames] }; add(`hole-busy-${seed}`, { ...all, events: [...stream, ...open.events, ...falling] }); add(`hole-busy-${seed}-pulse`, { ...all, events: [...stream, ...open.events, [2.45, 'pulse', {}], ...falling] }); add(`hole-busy-${seed}-none`, { ...long, seed, events: [...stream, ...falling] }); }
+for (const name of ['ready', 'bought', 'refused']) add(`hole-busy-5-${name}`, { ...busy, seed: 5, events: [...stream, [2, `hole-${name}`, {}]] });
+add('hole-scene', { place: 6, level: 6, mode: 'office', music: true, ambience: true, seconds: 36, kept: { lvl: { hole: 1 }, x: 330, y: 200, yaw: Math.PI }, script: [[2, { hole: 1 }], [4, { hole: 1 }]] });      // the real game and director: thrown once, asked for again while it recharges, closing 5.1 s after the throw, ready 30 s after it
+
 // Lockers and notice boards: alone, then in the middle of the same busy sweeping as above, then in the real game (level 7: a board and a locker in two rooms)
 cue('found-locker', 'locker-open', { kind: 1 }, P6); cue('found-locker-own', 'locker-open', { kind: 0 }, P6); cue('found-wrong-code', 'locker-wrong', {}, P6); for (const k of [0, 1, 2]) cue(`found-wheel-${k + 1}`, 'wheel-tick', { kind: k }, P6);
 cue('found-ivy-planted', 'ivy-planted', {}, P6); cue('found-note', 'note-clear', {}, P6); cue('found-note-far', 'note-clear', { strength: 0.35, pan: -0.6 }, P6); add('found-ivy-growing', { place: 6, frame: { ivyNear: 1 }, seconds: 20 });

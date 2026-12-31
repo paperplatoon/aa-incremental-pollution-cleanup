@@ -232,12 +232,12 @@ void main(){
   const large = () => (lastLarge = Math.max(clock, lastLarge + A.largeGap));         // when the next large ring may start
   const tint = [0, 0, 0], scaled = (c, k) => { for (let i = 0; i < 3; i++) tint[i] = c[i] * k; return tint; };
 
-  function banked(view, x, y, organic) {
-    const B = A.bank, P = B.puff, C = view.col, a = Math.random() * TAU, k = Math.min(1, crowd / B.crowd.full), d = Math.sqrt(Math.random()) * B.spread * mix(1, B.crowd.spread, k); crowd++;
+  function banked(view, x, y, organic) {      // at the hole it went down: the collector's, or the pyramid's black hole (view.pit is whichever there is)
+    const B = A.bank, P = B.puff, C = view.pit, a = Math.random() * TAU, k = Math.min(1, crowd / B.crowd.full), d = Math.sqrt(Math.random()) * B.spread * mix(1, B.crowd.spread, k); crowd++;
     tokens.add(mix(C.x, x, 0.7) + Math.cos(a) * d, mix(C.y, y, 0.7) + Math.sin(a) * d, B.z + Math.random() * 8, clock, 0, 0, 0, B.life, scaled(organic ? B.organic : B.scrap, B.bright), KIND.TOKEN, B.size * mix(1, B.crowd.size, k), 0, 0, mix(1, B.crowd.alpha, k));
-    if (clock - lastPuff < P.gap) return;
+    if (clock - lastPuff < P.gap || (view.hole && view.hole.on)) return;      // a black hole raises no dust
     lastPuff = clock;
-    ground.add(C.x, C.y, P.z, clock, C.intakeR * P.from, C.intakeR * P.to, P.width, P.life, P.color, RING.PUFF, P.opacity, 0, Math.PI, Math.random());
+    ground.add(C.x, C.y, P.z, clock, C.r * P.from, C.r * P.to, P.width, P.life, P.color, RING.PUFF, P.opacity, 0, Math.PI, Math.random());
   }
   function flicked(view, level) {
     const F = A.flick, R = F.arc, p = view.player, half = view.broom.halfWidth, fx = Math.cos(p.yawSim), fy = Math.sin(p.yawSim), reach = layout.broom.reach + view.broom.thrust;

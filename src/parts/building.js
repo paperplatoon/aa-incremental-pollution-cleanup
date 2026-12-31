@@ -200,8 +200,9 @@ vec3 outside(vec3 r){
 `);
   const core = B.core ? createCore(ctx, B, A.shell, lamps, OPEN) : null;
 
-  // ───────────── Floor: from the rim of the collector's hole to under the outer walls ─────────────
-  // Same construction as the ground's: the hole is geometry, not `discard`.
+  // ───────────── Floor: from the rim of the one hole in it to under the outer walls ─────────────
+  // Same construction as the ground's: the hole is geometry, not `discard`. It is `view.pit`: the collector's intake, or the black hole
+  // while that is open (parts/hole.js draws what is inside it).
   const past = A.shell.floorPast, floorAt = [K.x, K.y];
   function fan(cx, cy) {                   // its vertices with the hole at cx, cy: unit direction, cm to the outer edge. Worked out again only when a carried collector is set down
     const corners = [[-past, -past], [W + past, -past], [W + past, H + past], [-past, H + past]].map(([x, y]) => Math.atan2(y - cy, x - cx)), v = [];
@@ -438,7 +439,7 @@ void main(){ float r = length(vH.xy), a = uFill > 0.5 ? ${g(Q.fill)}*(0.35 + 0.6
       if (view.building.closet) { closet ??= createCloset(ctx, view.building.closet, A.shell, A.casterHeight); closet.update(view); }
       if (windows) windows.update(view); if (core) core.update(view, dt); ghost = view.ghost;
       const at = view.collector; carried = at.carried; place = at.place; reachMachine = at.offset; machineR = at.machine.r;
-      if (at.x !== floorAt[0] || at.y !== floorAt[1]) { floorAt[0] = at.x; floorAt[1] = at.y; gl.bindBuffer(gl.ARRAY_BUFFER, floorBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, fan(at.x, at.y)); }
+      const pit = view.pit; if (pit.x !== floorAt[0] || pit.y !== floorAt[1]) { floorAt[0] = pit.x; floorAt[1] = pit.y; gl.bindBuffer(gl.ARRAY_BUFFER, floorBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, fan(pit.x, pit.y)); }
     },
     drawShadow() { gl.useProgram(cast.p); castMesh.draw(); if (plants) plants.drawShadow(); if (charger) charger.drawShadow(); if (slits) slits.drawShadow(); if (fittings) fittings.drawShadow(); if (closet) closet.drawShadow(); if (lockers) lockers.drawShadow(); },
     drawOpaque(frame) {
@@ -447,10 +448,14 @@ void main(){ float r = length(vH.xy), a = uFill > 0.5 ? ${g(Q.fill)}*(0.35 + 0.6
       gl.useProgram(shell.p); gl.uniform1i(shell.u.uOcc, 0); lamps.forEach((l, i) => { shown[i] = levels[l.at ?? i]; }); gl.uniform1fv(shell.u.uLamp, shown);
       shellMesh.range(0, frame.eye[2] > B.height ? S.low : all);
       if (core) core.draw(); if (windows) windows.drawOpaque();
+    },
+    // The floor on its own, after the litter: most of it lies under litter for most of a floor's life, and need not be shaded there.
+    drawFloor(frame) {
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, occTex);
       gl.useProgram(floor.p); gl.uniform1i(floor.u.uOcc, 0); if (dayTex) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, dayTex); gl.activeTexture(gl.TEXTURE0); gl.uniform1i(floor.u.uDay, 1); } if (core) gl.uniform1f(floor.u.uLift, core.open);
       if (charger && !K0) { gl.uniform4fv(floor.u.uAirUnit, charger.unit); gl.uniform1f(floor.u.uAirReach, charger.reach); }
       if (slits) { gl.uniform4fv(floor.u.uSlit, slits.unit); gl.uniform1fv(floor.u.uSlitOpen, slits.lift); gl.uniform1fv(floor.u.uSlitFlat, slits.flat); gl.uniform1f(floor.u.uSlitReach, slits.reach); }
-      const c = frame.view.col; gl.uniform4f(floor.u.uCol, c.x, c.y, carried ? 0 : c.intakeR, carried ? -1 : c.suctionR); floorMesh.draw();
+      const pit = frame.view.pit; gl.uniform4f(floor.u.uCol, pit.x, pit.y, pit.r, carried ? -1 : frame.view.col.suctionR); floorMesh.draw();
     },
     drawTransparent() {
       const q = kit.quality.motes; let haze = 0; for (const a of airs) haze = Math.max(haze, 1 - a);

@@ -30,6 +30,7 @@ export const SOUND = {
     'tool-swap': 1, 'gate-prompt': 1, leaving: 1, arrived: 1, ghost: 2, milestone: 1, wiping: 1, dug: 1, 'helper-banked': 2,
     'banked-rare': 4, pulse: 1, 'pulse-ready': 1, 'pulse-bought': 1,
     'gust-start': 1, 'gust-dry': 1, 'gust-refused': 1, 'gust-full': 1, 'gust-bought': 1,      // the stream itself is no voice: it always runs, see gustAir
+    hole: 1, 'hole-shut': 1, 'hole-ready': 1, 'hole-bought': 1, 'hole-refused': 1,      // its hum is no voice: see holeHum
     'locker-open': 1, 'locker-wrong': 1, 'wheel-tick': 3, 'ivy-planted': 1, 'note-clear': 2, 'ivy-rustle': 1,
     'room-clean': 1, potted: 2, tick: 5, breath: 2,
     'jet-ignite': 1, landing: 1, 'touch-down': 1, 'jet-dry': 1, 'jet-full': 1,
@@ -92,7 +93,7 @@ export const SOUND = {
   // All levels draw on the seven notes of D major, each with another home, so every cue below fits all of them.
   music: {
     db: -1.5,                              // the music's own volume knob
-    duck: { milestone: [-7, 2.2], cleared: [-9, 3.2], won: [-15, 6.2], arrived: [-15, 2.8], leaving: [-14, 3], 'room-clean': [-8, 1.9], pulse: [-7, 0.55] }, duckIn: 0.07, duckOut: 0.7,   // [db, seconds]
+    duck: { milestone: [-7, 2.2], cleared: [-9, 3.2], won: [-15, 6.2], arrived: [-15, 2.8], leaving: [-14, 3], 'room-clean': [-8, 1.9], pulse: [-7, 0.55], hole: [-5, 1.4] }, duckIn: 0.07, duckOut: 0.7,   // [db, seconds]
     ahead: 0.22, first: 1.6, late: 0.3, loose: 0.014,      // s: how early notes are handed over; when the first phrase starts; a note later than this is dropped; how far players drift apart
     layers: { drone: [0.2, 0.7], lonely: [0.14, 0.32], motif: [0.15, 0.36], pad: [0.42, 0.72], answer: [0.5, 0.7], bass: [0.68, 0.92], flute: [0.82, 0.98] },   // over prog: drone and lonely fade out, the rest fade in
     drone: { db: -43, overtones: [0, -90, -13], beat: 0.23, lowpass: 420 },      // the root and its twelfth, nothing between: hollow, and in every mode; beat: Hz between its two voices
@@ -203,6 +204,19 @@ export const SOUND = {
     shimmer: { db: -14, range: [81, 101], notes: 5, at: 0.03, gap: 0.045, attack: 0.004, partials: [[1, 0, 0.8], [2.76, -12, 0.45], [5.4, -20, 0.2]] } },
   pulseReady: { db: -20.5, range: [76, 93], steps: [0, 2], gap: 0.095, scoop: 0.95, attack: 0.008, decay: [0.16, 0.42], overtone: -18 },     // steps: rungs of the chord's ladder; scoop: each note starts this much lower
   pulseBought: { db: -17, swell: { db: -5, band: [220, 1800], length: 0.6, at: 0.8 }, notes: [0, 2, 4], range: [69, 93], at: 0.42, gap: 0.09, sub: { db: -4, pitch: [82, 55], decay: 0.4 } },      // the pulse, whispered: a breath in, a soft thump and its glass
+  // The black hole. Its throw: it flies and lands `fly` s later. While it is open it hums (holeHum: no voice, it follows the game, as the gust's stream does);
+  // that it begins to close is a cue of its own, so a pause, a reset or a load in between leaves no sound behind
+  hole: { db: -6, smallDb: -3,                             // the smallest hole: this much quieter than the largest
+    toss: { db: -10, band: [500, 1700, 800], q: 0.9, length: 0.42, at: 0.55 }, wind: { db: -17, pitch: [150, 320], decay: 0.4 },      // on its way: air, and a note that rises
+    sub: { db: -1, pitch: [96, 37], bend: 0.22, attack: 0.004, decay: 0.75 }, body: { db: -10, pitch: [192, 74], bend: 0.16, decay: 0.3 },      // it lands. body: for speakers that have no sub
+    suck: { db: -7, band: [2600, 1200, 260], q: 1.3, length: 1.2, at: 0.22 },      // the air goes down it
+    glass: { db: -15, range: [57, 77], notes: [4, 2, 0], at: 0.04, gap: 0.09, partials: [[1, 0, 0.9], [2.76, -13, 0.5], [5.4, -22, 0.2]] } },      // three notes of the chord, going down
+  holeHum: { db: -23, smallDb: -3, pitch: [55, 110, 165], dbs: [0, -3, -10], detune: 7,      // while it is open: A and E, as loud as the hole is open. detune: cents either way, so that it beats slowly
+    air: { db: -13, band: [640, 430], q: 2.4 } },           // the air it draws, a narrow band of noise that sinks while the hole's time runs out: what small speakers have of it
+  holeShut: { db: -6, air: { db: -9, band: [320, 900, 3400], q: 1.5, at: 0.85 }, pop: { db: -6, pitch: [300, 720], decay: 0.05 }, thud: { db: -5, pitch: [84, 50], decay: 0.16 } },      // it closes: air the other way, then a pop and a soft thud as it is gone
+  holeReady: { db: -20.5, range: [69, 86], steps: [2, 0], gap: 0.1, scoop: 1.06, attack: 0.008, decay: [0.16, 0.45], overtone: -21 },      // as pulseReady, but lower, and its two notes go down
+  holeBought: { db: -17, swell: { db: -5, band: [1800, 240], length: 0.6, at: 0.8 }, notes: [4, 2, 0], range: [57, 81], at: 0.42, gap: 0.1, sub: { db: -3, pitch: [74, 42], decay: 0.5 } },      // as pulseBought: a breath (downwards, this time), a soft thump, three notes going down
+  holeRefused: { db: -18.5, at: [0, 0.06], secondDb: -2, click: { pitch: [560, 420], decay: 0.02 }, tick: { db: -5, band: 1300, length: 0.012 }, breath: { db: -8, band: [520, 300], length: 0.1 } },      // as gustRefused, duller
   // The gust's moments
   gustStart: { db: -10.8, chuff: { db: 0, band: [420, 1900, 900], q: 0.6, length: 0.12, at: 0.15 }, spit: { db: -9, band: 4200, length: 0.05 }, valve: { db: -7, pitch: [420, 230], decay: 0.025 } },      // band: from, at the loudest, to
   gustDry: { db: -14.2, wheeze: { db: 0, band: [1500, 360], q: 3, length: 0.25, at: 0.12 }, breath: { db: -8, band: [3000, 800], length: 0.22 }, click: { db: -3, at: 0.25, pitch: 1350, decay: 0.014, band: 2600, length: 0.01 } },
@@ -754,6 +768,32 @@ export function createAudio({ context = null, random = Math.random, levels, plac
       noise(v, t, Q.swell.length, { buf: G.pink, band: Q.swell.band, q: 0.8, peak: amp(Q.swell.db), at: Q.swell.at }); tone(v, t + Q.at, Q.sub.pitch, { peak: amp(Q.sub.db), attack: 0.006, decay: Q.sub.decay });
       Q.notes.forEach((k, i) => partials(v, t + Q.at + i * Q.gap, hz(rungs[k]), S.pulse.shimmer.partials, { attack: 0.006 }));
     },
+    hole(t, e) {
+      duck('hole'); holeHum(); const Q = S.hole, { toss, wind, sub, body, suck, glass } = Q, v = voice('hole', t, 0.1, { db: Q.db + Q.smallDb * (1 - clamp01(e.strength ?? 0.4)) }), land = t + (e.fly ?? 0.45);
+      noise(v, t, toss.length, { buf: G.pink, band: toss.band, q: toss.q, peak: amp(toss.db), at: toss.at }); tone(v, t, wind.pitch, { peak: amp(wind.db), attack: 0.05, decay: wind.decay, wave: 'triangle' });
+      tone(v, land, sub.pitch, { peak: amp(sub.db), attack: sub.attack, decay: sub.decay, bend: sub.bend }); tone(v, land, body.pitch, { peak: amp(body.db), attack: 0.003, decay: body.decay, bend: body.bend, wave: 'triangle' });
+      noise(v, land, suck.length, { buf: G.pink, band: suck.band, q: suck.q, peak: amp(suck.db), at: suck.at });
+      const rungs = ladder(glass.range, chordNow(land).pops); glass.notes.forEach((k, i) => partials(v, land + glass.at + i * glass.gap, hz(rungs[Math.min(k, rungs.length - 1)]), glass.partials, { peak: amp(glass.db), attack: 0.005 }));
+    },
+    'hole-shut'(t, e) {
+      const Q = S.holeShut, { air, pop, thud } = Q, v = voice('hole-shut', t, 0.1, { db: Q.db + S.hole.smallDb * (1 - clamp01(e.strength ?? 0.4)) }), length = e.shut ?? 0.35, gone = t + length * air.at;
+      noise(v, t, length, { buf: G.pink, band: air.band, q: air.q, peak: amp(air.db), at: air.at });
+      tone(v, gone, pop.pitch, { peak: amp(pop.db), attack: 0.002, decay: pop.decay }); tone(v, gone, thud.pitch, { peak: amp(thud.db), attack: 0.003, decay: thud.decay });
+    },
+    'hole-ready'(t) {
+      const Q = S.holeReady, v = voice('hole-ready', t, 0.1, { db: Q.db }), rungs = ladder(Q.range, chordNow(t).pops);
+      Q.steps.forEach((k, i) => { const f = hz(rungs[Math.min(k, rungs.length - 1)]), at = t + i * Q.gap; tone(v, at, [f * Q.scoop, f], { attack: Q.attack, decay: Q.decay[i], bend: 0.03 }); tone(v, at, f * 2, { peak: amp(Q.overtone), attack: Q.attack, decay: Q.decay[i] * 0.5 }); });
+    },
+    'hole-bought'(t) {
+      const Q = S.holeBought, v = voice('hole-bought', t, 0.1, { db: Q.db }), rungs = ladder(Q.range, chordNow(t).pops);
+      noise(v, t, Q.swell.length, { buf: G.pink, band: Q.swell.band, q: 0.8, peak: amp(Q.swell.db), at: Q.swell.at }); tone(v, t + Q.at, Q.sub.pitch, { peak: amp(Q.sub.db), attack: 0.006, decay: Q.sub.decay });
+      Q.notes.forEach((k, i) => partials(v, t + Q.at + i * Q.gap, hz(rungs[Math.min(k, rungs.length - 1)]), S.hole.glass.partials, { attack: 0.006 }));
+    },
+    'hole-refused'(t) {
+      const Q = S.holeRefused, v = voice('hole-refused', t, 0.1, { db: Q.db });
+      Q.at.forEach((at, i) => { const peak = i ? amp(Q.secondDb) : 1; tone(v, t + at, Q.click.pitch[i], { peak, attack: 0.001, decay: Q.click.decay }); noise(v, t + at, Q.tick.length, { band: Q.tick.band, q: 1.2, peak: peak * amp(Q.tick.db), at: 0.12 }); });
+      noise(v, t, Q.breath.length, { buf: G.pink, band: Q.breath.band, q: 0.8, peak: amp(Q.breath.db), at: 0.3 });
+    },
     'gust-start'(t) {
       const Q = S.gustStart, v = voice('gust-start', t, 0.1, { db: Q.db, to: G.gustOut }), { chuff, spit, valve } = Q; noise(v, t, chuff.length, { buf: G.pink, band: chuff.band, q: chuff.q, peak: amp(chuff.db), at: chuff.at });
       noise(v, t, spit.length, { band: spit.band, q: 0.7, peak: amp(spit.db), at: 0.15 }); tone(v, t, valve.pitch, { peak: amp(valve.db), attack: 0.002, decay: valve.decay });
@@ -893,6 +933,13 @@ export function createAudio({ context = null, random = Math.random, levels, plac
       }
     }
   }
+  // The black hole's hum: a low chord and a band of air into one gain, which drive() opens as far as the hole is open. Built when the first hole
+  // is thrown, so a floor without one never pays for it. Its noise starts at a fixed place, like the gust's: seeded renders stay the same
+  function holeHum() {
+    if (G.holeHum) return; const H = S.holeHum, bed = gain(0), band = filter('bandpass', H.air.band[0], H.air.q); bed.connect(G.near);
+    H.pitch.forEach((f, i) => { for (const c of [-H.detune, H.detune]) { const o = node(ctx.createOscillator()); o.frequency.value = f; o.detune.value = c; chain(o, gain(amp(H.dbs[i]) / 2), bed); o.start(); G.running.push(o); } });
+    chain(looped(G.pink, 1, 2.3), band, gain(amp(H.air.db + S.noiseTrim)), bed); G.holeHum = knob(bed.gain); G.holeBand = knob(band.frequency, H.air.band[0]);
+  }
   function drive(f, dt) {
     const now = ctx.currentTime, T = G.t, p = f.prog;
     if (now >= T.gust) { T.gust = now + pick(S.gust.every); T.gustV = rand(amp(S.gust.lullDb), 1); }
@@ -937,6 +984,10 @@ export function createAudio({ context = null, random = Math.random, levels, plac
     const galeDb = A.db + A.powerDb * G.galePower + A.hitDb * G.galeHit + A.last.db * G.galeEnd, galePitch = (1 + A.powerPitch * G.galePower) * (1 - A.last.pitch * G.galeEnd);
     G.gustBody(gale * amp(galeDb), 0.012); G.gustAir(gale * amp(galeDb + A.airDb + A.powerAirDb * G.galePower + A.last.airDb * G.galeEnd), 0.012);
     if (gale) { G.gustSlot(A.slot.pitch * galePitch, 0.03); G.gustTop(A.top * galePitch, 0.03); }
+
+    // The black hole's hum. A frame of no time is the pause screen: silence, as for the gust
+    const gape = dt > 0 ? clamp01(f.hole || 0) : 0; if (gape > 0.004 && !G.holeHum) holeHum();
+    if (G.holeHum) { const H = S.holeHum; G.holeHum(gape > 0.004 ? gape * amp(H.db + H.smallDb * (1 - clamp01(f.holeSize ?? 0.4))) : 0, 0.03); if (gape) G.holeBand(mix(H.air.band[1], H.air.band[0], clamp01(f.holeLeft ?? 1)), 0.1); }
 
     const Hd = S.helpers;
     if (f.pawNear > 0.03) {

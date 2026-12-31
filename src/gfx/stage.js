@@ -14,8 +14,8 @@ const OUTDOOR = ['sky', 'ground', 'flora', 'props', 'fence', 'trees', 'plants', 
 // LESS, so it still loses such ties.) Litter needs the ground in place, because its contact shadows are blended onto it.
 const OUTDOOR_OPAQUE = ['flora', 'props', 'fence', 'trees', 'plants', 'collector', 'landmarks', 'ground', 'litter', 'broom', 'sky'];
 // Indoors (building.js says so) one part draws the floor, walls, ceiling, pots and the air; nothing of the clearing is built.
-// The pulse and the gust belong to the pyramid (the grid plans) alone, and so does the vista: the world outside its windows, drawn last like the sky.
-export const PARTS = building ? ['building', 'collector', 'litter', 'broom', 'fx', ...(building.kind === 'grid' ? ['pulse', 'gust', 'vista'] : [])] : OUTDOOR;
+// The pulse, the gust and the black hole belong to the pyramid (the grid plans) alone, and so does the vista: the world outside its windows, drawn last like the sky.
+export const PARTS = building ? ['building', 'collector', 'litter', 'broom', 'fx', ...(building.kind === 'grid' ? ['pulse', 'gust', 'hole', 'vista'] : [])] : OUTDOOR;
 const OPAQUE = building ? ['collector', 'building', 'litter', 'broom', ...(building.kind === 'grid' ? ['gust'] : [])] : OUTDOOR_OPAQUE;
 
 export async function createStage(canvas, { look, layout, quality, strict = false, timing = false }) {      // quality: a row of quality.js; timing: measure GPU time now and then
@@ -51,16 +51,18 @@ export async function createStage(canvas, { look, layout, quality, strict = fals
 
   // ── a known GL state before every part, so no part can be broken by its neighbour
   function baseline(pass) {
+    const scene = pass === 'opaque' || pass === 'floor' || pass === 'transparent';
     gl.bindVertexArray(null); gl.useProgram(null);
-    gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.STENCIL_TEST); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
+    gl.disable(gl.CULL_FACE); gl.disable(gl.SCISSOR_TEST); gl.disable(gl.STENCIL_TEST); gl.stencilMask(0xff); gl.disable(gl.SAMPLE_ALPHA_TO_COVERAGE);
     gl.colorMask(true, true, true, true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.cullFace(gl.BACK); gl.frontFace(gl.CCW);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
     if (pass === 'shadow') { gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(shadow.slopeBias, shadow.constBias); } else gl.disable(gl.POLYGON_OFFSET_FILL);
     if (pass === 'transparent') { gl.enable(gl.BLEND); gl.blendEquation(gl.FUNC_ADD); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false); }
     else { gl.disable(gl.BLEND); gl.depthMask(true); }
+    if (pass === 'floor') { gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.ALWAYS, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE); }      // a floor takes the litter's mark off the samples it shows in
     if (pass === 'shadow') { gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.fbo); gl.viewport(0, 0, shadow.size, shadow.size); }
-    else if (pass === 'opaque' || pass === 'transparent') { gl.bindFramebuffer(gl.FRAMEBUFFER, post.sceneFbo); gl.viewport(0, 0, post.width, post.height); }
-    gl.activeTexture(gl.TEXTURE0 + SHADOW_UNIT); gl.bindTexture(gl.TEXTURE_2D, pass === 'opaque' || pass === 'transparent' ? shadow.tex : shadow.blank);
+    else if (scene) { gl.bindFramebuffer(gl.FRAMEBUFFER, post.sceneFbo); gl.viewport(0, 0, post.width, post.height); }
+    gl.activeTexture(gl.TEXTURE0 + SHADOW_UNIT); gl.bindTexture(gl.TEXTURE_2D, scene ? shadow.tex : shadow.blank);
     gl.activeTexture(gl.TEXTURE0);
     kit.bindFrame();
   }
@@ -116,14 +118,20 @@ export async function createStage(canvas, { look, layout, quality, strict = fals
     readFrustum(camFrustum, VP); readFrustum(sunFrustum, sunVP);
     if (timer) beginTiming();
     if (strict || glChecks > 0) while (gl.getError()) { /* start clean, so blame lands on the right part */ }
-    for (const p of parts) run(p, 'update', 'build', view, dt);
+    for (const p of parts) run(p, 'update', 'build', view, dt, frame);
     kit.setFrame(frame, shadow);
 
     frame.pass = 'shadow'; frame.frustum = sunFrustum; baseline('shadow'); gl.clearDepth(1); gl.clear(gl.DEPTH_BUFFER_BIT);
     for (const p of parts) run(p, 'drawShadow', 'shadow', frame);
 
-    frame.pass = 'opaque'; frame.frustum = camFrustum; baseline('opaque'); gl.clearColor(...frame.fogColor, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
-    for (const p of opaque) run(p, 'drawOpaque', 'opaque', frame);
+    frame.pass = 'opaque'; frame.frustum = camFrustum; baseline('opaque'); gl.clearColor(...frame.fogColor, 1); gl.clearStencil(0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT | gl.STENCIL_BUFFER_BIT);
+    // The litter, then the floor it lies on, then what the litter leaves on that floor: src/parts/README.md says why
+    let floored = false;
+    for (const p of opaque) {
+      run(p, 'drawOpaque', 'opaque', frame);
+      if (p.name === 'litter') { for (const q of parts) run(q, 'drawFloor', 'floor', frame); floored = true; run(p, 'drawOnFloor', 'opaque', frame); }
+    }
+    if (!floored) for (const q of parts) run(q, 'drawFloor', 'floor', frame);
     frame.pass = 'transparent';
     for (const p of parts) run(p, 'drawTransparent', 'transparent', frame);
 

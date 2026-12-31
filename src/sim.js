@@ -208,8 +208,8 @@ export const HELPER_ITEMS = [
   { id: 'paws',   name: 'Quicker paws',  what: 'hedgehogs 15% faster',   base: 35, mul: 1.6 },
   { id: 'roam',   name: 'Wider roaming', what: 'fetch from further off', base: 30, mul: 1.6 },
 ];
-export const lvl = { width: 0, cap: 0, flick: 0, walk: 0, reach: 0, rate: 0, blower: 0, blowPower: 0, blowReach: 0, vac: 0, vacCap: 0, vacPull: 0, vacReach: 0, jet: 0, jetFuel: 0, jetThrust: 0, nosing: 0, paws: 0, roam: 0, tank: 0, saver: 0, pump: 0, pulse: 0, pulseRange: 0, pulsePower: 0, pulseCharge: 0, gust: 0, gustTime: 0, gustPower: 0, gustReach: 0, gustCharge: 0, ventWidth: 0, ventReach: 0 };
-const stat = { ventReach: SLIT.reach, pulseR: 0, pulseV: 0, pulseT: 0, gustTime: 0, gustV: 0, gustR: 0, gustT: 0, tank: AIR.tank, drain: AIR.drain, fill: AIR.fill, walk: 0, loadK: 0, flickLen: 0, flickKick: 1, blowForce: 0, blowRange: 0, vacCap: 0, vacForce: 0, vacRange: 0, jetFuel: 0, jetMul: 1 };
+export const lvl = { width: 0, cap: 0, flick: 0, walk: 0, reach: 0, rate: 0, blower: 0, blowPower: 0, blowReach: 0, vac: 0, vacCap: 0, vacPull: 0, vacReach: 0, jet: 0, jetFuel: 0, jetThrust: 0, nosing: 0, paws: 0, roam: 0, tank: 0, saver: 0, pump: 0, pulse: 0, pulseRange: 0, pulsePower: 0, pulseCharge: 0, gust: 0, gustTime: 0, gustPower: 0, gustReach: 0, gustCharge: 0, hole: 0, holeSize: 0, holeCharge: 0, ventWidth: 0, ventReach: 0 };
+const stat = { ventReach: SLIT.reach, pulseR: 0, pulseV: 0, pulseT: 0, gustTime: 0, gustV: 0, gustR: 0, gustT: 0, holeR: 0, holeT: 0, tank: AIR.tank, drain: AIR.drain, fill: AIR.fill, walk: 0, loadK: 0, flickLen: 0, flickKick: 1, blowForce: 0, blowRange: 0, vacCap: 0, vacForce: 0, vacRange: 0, jetFuel: 0, jetMul: 1 };
 let changes = 0;                         // goes up with everything worth saving
 export const changeCount = () => changes;
 let uranium = 0;                         // the pyramid's rare material: buys and upgrades the special abilities
@@ -363,7 +363,7 @@ function updateAir(dt) {
   if (!airDone && left <= 0) { airDone = true; if (dt > 0) { airEvents++; changes++; } }
   if (dt > 0) for (let b = 0; b < ivy.length; b++) if (ivy[b] >= 0 && ivy[b] < 1 && poll[BOARDS[b].zone] <= 0) { ivy[b] += dt / IVY.grow; if (ivy[b] > 1 - 1e-6) { ivy[b] = 1; changes++; } }
   const inside = inCloset(px, py);
-  if (dt > 0) pulseWait = Math.max(0, pulseWait - dt);
+  if (dt > 0) { pulseWait = Math.max(0, pulseWait - dt); holeWait = Math.max(0, holeWait - dt); }
   if (CLOSET) { const D = CLOSET.door, want = inside || Math.hypot(px - D.x, py - D.y) < DOOR.near ? 1 : 0; doorOpen = dt > 0 ? Math.min(1, Math.max(0, doorOpen + (want ? dt : -dt) / DOOR.time)) : want; }
   foulHere = !inside && poll[building.zoneAt(px, py)] > 0;
   charging = CLOSET ? inside : Math.hypot(px - CHARGER.x, py - CHARGER.y) < AIR.near;
@@ -461,15 +461,100 @@ export const GUST_ITEMS = [
   { id: 'gustReach',  name: 'Further gust',    floor: 2 },
   { id: 'gustCharge', name: 'Faster recharge', floor: 2 },
 ];
+// The black hole (the pyramid): the third special ability. Tossed onto the floor a few steps ahead, it opens there for some seconds, draws
+// the litter around it in and round, and swallows what comes over its rim: collected, like what goes down a vent. Then it recharges.
+// Inside its rim the floor is a funnel, and what it has caught goes down that, round and round, squeezed ever smaller. It never opens in
+// the supply closet: thrown from in there it goes out through the doorway, or not at all.
+export const HOLE = {
+  cost: 25,                               // uranium to unlock
+  radius: 26, reach: 3,                   // cm: the hole itself (a piece is 13 or so); it pulls from this many times that
+  toss: 190, fly: 0.45, clear: 1.05,      // cm ahead of the player it lands; s it is on its way there; its middle lands no nearer a wall than this share of its radius
+  back: 12,                               // where it does not fit it lands this many cm nearer, as often as it takes
+  settle: 16, snug: 0.5,                  // how often it is moved off what it touches, and how many cm short of clear still counts (the rim is 5% inside that)
+  near: 2,                                // with no room anywhere on the way it opens where it fits nearest the player's feet, at most this many times its clear radius from them
+  open: 0.3, life: 5, shut: 0.35,         // s it takes to open; s from then until it is gone; s, the last of those, in which it closes
+  pull: 300, far: 0.5, swirl: 0.5,        // cm/s² towards it at its rim, whatever a piece weighs; share of that left at its reach; share turned sideways, so that what comes in goes round it
+  well: 0.3, throat: 0.06,                // the funnel: its slope at the rim (it is well × radius × (radius / distance from the middle − 1) deep); the share of the radius at which it is cut off
+  roll: [1.2, 3], gain: 2,                // what it has caught, in radii of the hole, so that a large one takes as long as a small one: how fast it comes over the rim, at least and at most (/s); what it gains on the way in at the rim (/s²), and more the further in
+  spin: 4, spinMost: 7, fit: 0.8,         // radians/s it goes round at the rim; how many times that further in at most; it is squeezed to this share of its distance from the middle
+  recharge: 30,                           // s, from the throw
+  stepCost: [10, 5], grow: 4.5, quicker: 0.9,    // an upgrade's first price and what each level adds; cm of radius and factor a level of each brings
+};
+export const HOLE_ITEMS = [
+  { id: 'hole',       name: 'Black hole',      max: 1 },
+  { id: 'holeSize',   name: 'Bigger hole',     floor: 2 },
+  { id: 'holeCharge', name: 'Faster recharge', floor: 2 },
+];
 // What the workbench has of the abilities: the first step of each from the start; its upgrades once it is built, on the floors that sell
 // them. → [{ u: the item, of: the ability it belongs to, c: its price in uranium }]
-const ABILITIES = [{ id: 'pulse', K: PULSE, items: PULSE_ITEMS }, { id: 'gust', K: GUST, items: GUST_ITEMS }];
+const ABILITIES = [{ id: 'pulse', K: PULSE, items: PULSE_ITEMS }, { id: 'gust', K: GUST, items: GUST_ITEMS }, { id: 'hole', K: HOLE, items: HOLE_ITEMS }];
 const abilityShop = () => (TOWER ? ABILITIES.flatMap(A => A.items.filter(u => u.id === A.id || lvl[A.id] && TOWER >= u.floor)
   .map(u => ({ u, of: A.id, c: u.id === A.id ? A.K.cost : A.K.stepCost[0] + A.K.stepCost[1] * lvl[u.id] }))) : []);
 // blowing now; s of air left; it ran out, or was asked for with too little, and the key is still down; held by a test; 0 … 1 eased, for the
 // picture; cm of the fan before a wall, straight ahead; pieces in it; times it was started, ran out under a held key, found too little air
 let gusting = false, gustLeft = GUST.time, gustDry = false, gustHeld = false, gustVis = 0, gustLen = GUST.reach, gustHit = 0, gustCount = 0, gustDries = 0, gustRefused = 0;
 let pulseWait = 0, pulseCount = 0, pulseX = 0, pulseY = 0, pulseAge = 1e9, pulseHit = 0;      // s until it can be used again; times used; where the last went off, s ago, and how many pieces it threw
+// The black hole: s until another can be thrown; times thrown; the last one: where it lies, where it was thrown from, its radius, s since
+// the throw, pieces it has swallowed; and pieces all of them have
+let holeWait = 0, holeCount = 0, holeX = 0, holeY = 0, holeFromX = 0, holeFromY = 0, holeR = HOLE.radius, holeAge = 1e9, holeIn = 0, holeTotal = 0;
+let holeRefused = 0;                      // times its key found it recharging, or with nowhere to land
+// How far open it is, 0 … 1, so long after the throw: nothing while it flies, then it opens, and closes at the end of its life.
+function holeOpen(age) {
+  const t = age - HOLE.fly; if (!(t > 0 && t < HOLE.life)) return 0;
+  const a = Math.min(1, t / HOLE.open), b = Math.min(1, (HOLE.life - t) / HOLE.shut); return a * a * (3 - 2 * a) * b * b * (3 - 2 * b);
+}
+const holeTakes = () => holeAge < HOLE.fly + HOLE.life - HOLE.shut;      // it swallows until it begins to close: what it has must be under by the time it is gone
+const holeRim = () => holeR * holeOpen(holeAge);                         // cm: its radius right now
+// The funnel inside a rim of radius r: how far below the floor it is, d from the middle (0 at the rim and outside it).
+const wellZ = (d, r) => (d >= r ? 0 : -HOLE.well * r * (r / Math.max(d, HOLE.throat * r) - 1));
+// Whether a round thing of radius r on the floor lies clear of every wall, the closet and its doorway, and the lift's core.
+function clearOf(x, y, r) {
+  if (x < r || y < r || x > W - r || y > H - r || inCloset(x, y)) return false;
+  for (let k = 0; k < NWL * 4; k += 4) { const dx = Math.max(WR[k] - x, 0, x - WR[k + 2]), dy = Math.max(WR[k + 1] - y, 0, y - WR[k + 3]); if (dx * dx + dy * dy < r * r) return false; }
+  return !CORE || Math.hypot(x - CORE.x, y - CORE.y) >= CORE.r + r;
+}
+// The spot nearest (x0, y0) where such a thing lies clear and `fine` says yes, among those of a grid within `reach` of it; left in wox, woy.
+// The last resort where moving a spot off the walls one at a time does not settle: a nook between an outer wall, a wall and a locker.
+function clearNear(x0, y0, r, reach, fine) {
+  const step = Math.max(3, r / 12), n = Math.ceil(reach / step); let best = n * n + 1, found = false;
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) {
+    const d2 = i * i + j * j, x = x0 + i * step, y = y0 + j * step; if (d2 >= best || !clearOf(x, y, r) || !fine(x, y)) continue;
+    best = d2; wox = x; woy = y; found = true;
+  }
+  return found;
+}
+// Throw one: it lands HOLE.toss ahead of where the player looks, or as far that way as the walls leave room for it. The closet's doorway
+// is a wall to it, as it is to litter; from inside the closet it flies out through that doorway and lands beyond it. A wall beside its
+// path moves it aside; where that is not enough (a corner, the gap between the closet and the lift), or would put it out of the player's
+// sight behind a wall, it lands nearer, as near as it must: at the player's feet at the least, moved off the walls there.
+export function throwHole() {
+  if (!lvl.hole) return false;
+  const no = () => { holeRefused++; return false; };
+  if (holeWait > 0 || carried) return no();
+  const c = Math.cos(yaw), s = Math.sin(yaw), r = stat.holeR, pad = r * HOLE.clear, inside = inCloset(px, py);
+  let want = HOLE.toss, out = 0;
+  if (inside) {                           // how far it is to where the whole of it is outside the closet, if nothing but the doorway is in the way
+    out = Math.min(c > 1e-9 ? (CLOSET.ex1 + pad - px) / c : c < -1e-9 ? (CLOSET.ex0 - pad - px) / c : 1e9, s > 1e-9 ? (CLOSET.ey1 + pad - py) / s : s < -1e-9 ? (CLOSET.ey0 - pad - py) / s : 1e9) + 1;
+    if (out > HOLE.toss * 2 || rayWalls(px, py, c, s, out, 0) < out - 1e-3) return no();
+    want = Math.max(want, out);
+  }
+  const far = Math.max(0, Math.min(want, rayWalls(px, py, c, s, want + pad, 0, inside ? NW : NWL) - pad)); if (far < out) return no();
+  // Never where the ball would have had to fly through a wall. Looked at from where it lands: that is clear of every wall, the player may be touching the sill.
+  const seen = (x, y) => { const wx = px - x, wy = py - y, d = Math.hypot(wx, wy), way = d - 0.05; return way <= 1 || rayWalls(x, y, wx / d, wy / d, way, 0, inside ? NW : NWL) >= way - 1e-3; };
+  const land = (x, y) => { holeX = x; holeY = y; holeFromX = px; holeFromY = py; holeR = r; holeAge = 0; holeIn = 0; holeWait = stat.holeT; holeCount++; changes++; return true; };
+  for (let f = far, last = false; !last; f -= HOLE.back) {
+    if (f <= out) { f = out; last = true; }
+    let x = px + c * f, y = py + s * f;
+    for (let k = 0; k < HOLE.settle; k++) {      // off the walls beside it and off the outer wall, in turns: one can push it into the other
+      const hit = INDOOR && wallOut(x, y, pad, true); if (hit) { x = wox; y = woy; }
+      const ax = Math.min(W - pad, Math.max(pad, x)), ay = Math.min(H - pad, Math.max(pad, y)); if (!hit && ax === x && ay === y) break;
+      x = ax; y = ay;
+    }
+    if (clearOf(x, y, pad - HOLE.snug) && seen(x, y)) return land(x, y);
+  }
+  // Nowhere along the way: then the nearest spot to the player's feet where it does fit. From inside the closet there is none: it never opens in there.
+  return !inside && INDOOR && clearNear(px, py, pad - HOLE.snug, pad * HOLE.near, seen) ? land(wox, woy) : no();
+}
 export function firePulse() {
   if (!lvl.pulse || pulseWait > 0 || carried) return false;
   const R0 = stat.pulseR; pulseHit = 0;
@@ -497,6 +582,7 @@ export function applyStats() {
     SLF[k] = (a + b) / 2; SLH[k] = s.half + SLF[k]; if (s.nx) SLY[k] = s.y + (b - a) / 2; else SLX[k] = s.x + (b - a) / 2;
   }
   stat.gustTime = GUST.time + GUST.longer * lvl.gustTime; stat.gustV = GUST.speed * (1 + GUST.harder * lvl.gustPower); stat.gustR = GUST.reach + GUST.further * lvl.gustReach; stat.gustT = GUST.recharge * Math.pow(GUST.quicker, lvl.gustCharge);
+  stat.holeR = HOLE.radius + HOLE.grow * lvl.holeSize; stat.holeT = HOLE.recharge * Math.pow(HOLE.quicker, lvl.holeCharge);
   const S = TOWER ? SMALL : BIG;                     // the pyramid sells many small steps
   broomHalf = 24 + S.width * lvl.width;              // 48 cm wide broom to start
   stat.loadK = 20 * Math.pow(S.cap, lvl.cap);        // moving pieces at the broom that halve walking speed
@@ -535,6 +621,8 @@ let N = 0, total = 1, binned = 0, tokens = 0, prog = 0, lamp = 0, suckCount = 0,
 const FX = new Float32Array(MAXF), FY = new Float32Array(MAXF), FZ = new Float32Array(MAXF);
 const FVX = new Float32Array(MAXF), FVY = new Float32Array(MAXF), FVZ = new Float32Array(MAXF);
 const FR = new Float32Array(MAXF), FSH = new Float32Array(MAXF);
+const FK = new Uint8Array(MAXF);          // 0: into the collector's pit. 1: down the black hole's funnel; then FVX is how far from the hole's middle it touches the funnel, FVY which way from there (radians), FVZ how fast it is going in
+const FR0 = new Float32Array(MAXF);       // and its radius before the funnel squeezed it (FR is what is left)
 let NF = 0;
 
 // The vacuum's pack: the types of the pieces in it, last in, first out. And what is in the air between nozzle and ground:
@@ -774,7 +862,7 @@ const STATION_NAME = { broom: 'Workbench', air: 'Upgrades', plants: 'Pollution s
 const shelfPots = k => { const out = []; building.spots.forEach((q, i) => { if (q.shelf === k) out.push(i); }); return out; };
 // What station k sells: { kind, title, scrap, organic, uranium, items: [{ id, name, tab, of, level, max, cost (scrap), organic and uranium (0 where
 // it costs none), can, maxed }] }. The workbench's things are on three tabs: [{ id: 'broom' | 'abilities' | 'vents', name }]; an item's `tab` says
-// which, and `of` which ability it belongs to ('pulse' | 'gust', '' for anything else). Other stations have no tabs.
+// which, and `of` which ability it belongs to ('pulse' | 'gust' | 'hole', '' for anything else). Other stations have no tabs.
 // A locker: { kind, title, number, open, locked (it still wants its code), doc: { owner, title, text, reward } once open, else null }.
 // A notice board also: state 'bare' (nothing planted) | 'dormant' (the room's air is foul) | 'growing' | 'clear' (the note can be read), growth 0 … 1.
 export function stationMenu(k) {
@@ -893,7 +981,7 @@ export const helperCount = () => helpers.n, helperBanked = () => helpers.banked;
 
 // ───────────── One fixed step ─────────────
 export function step(stepsLeft) {
-  if (TOWER) { pulsePush(); pulseAge += DT; }
+  if (TOWER) { pulsePush(); pulseAge += DT; holeAge += DT; }
   yawSim += (yaw - yawSim) / stepsLeft;
   fx = Math.cos(yawSim); fy = Math.sin(yawSim);
 
@@ -996,6 +1084,7 @@ export function step(stepsLeft) {
   const maxS2 = MAX_SPEED * MAX_SPEED;
   let moving = 0, inCone = 0, inSuck = 0, inPull = 0;
   const loadR2 = (broomHalf + 70) * (broomHalf + 70), ventR = stat.ventReach;
+  const hOpen = TOWER ? holeOpen(holeAge) : 0, hReach = holeR * HOLE.reach, hReach2 = hReach * hReach, hPull = HOLE.pull * hOpen * DT, hFar = (1 - HOLE.far) / (hReach - holeR);
 
   for (let i = 0; i < N; i++) {
     let vx = VX[i], vy = VY[i], sucked = false;
@@ -1058,6 +1147,15 @@ export function step(stepsLeft) {
       if (more > 0) { const u = Math.max(-more, Math.min(more, (Y[i] - ay) * SLNX[k] - (X[i] - ax) * SLNY[k])); ax -= SLNY[k] * u; ay += SLNX[k] * u; }      // a widened one: the nearest such point of the stretch added to it, so it pulls along a front as much wider as its opening
       const sx = ax - SLNX[k] * 12 - X[i], sy = ay - SLNY[k] * 12 - Y[i], d2 = sx * sx + sy * sy;
       if (d2 < ventR * ventR && building.zoneAt(X[i], Y[i]) === SLITS[k].zone) { const d = Math.sqrt(d2), fall = 1 - d / ventR, f = SLIT.strength * DT * fall * (2 - fall) * im / d; vx += sx * f; vy += sy * f; sucked = true; }
+    }
+    if (hOpen > 0) {                                        // the black hole: towards it and round it, every piece alike
+      const sx = holeX - X[i], sy = holeY - Y[i], d2 = sx * sx + sy * sy;
+      if (d2 < hReach2 && d2 > 1) {
+        const d = Math.sqrt(d2);
+        if (rayWalls(holeX, holeY, -sx / d, -sy / d, d, 0) >= d - 1) {      // not through walls
+          const f = hPull * (1 - hFar * Math.max(0, d - holeR)) / d; vx += (sx - sy * HOLE.swirl) * f; vy += (sy + sx * HOLE.swirl) * f; sucked = true;
+        }
+      }
     }
     {                                                       // the skirt: a hair of a slope away from every wall, so nothing rests hard against one
       const r = R[i], x = X[i], y = Y[i]; let gx = 0, gy = 0, g;
@@ -1194,7 +1292,7 @@ export function collect(dt) {
     if (NF < MAXF) {
       FX[NF] = X[i]; FY[NF] = Y[i]; FZ[NF] = R[i];
       FVX[NF] = VX[i] * 0.3 - dx / d * 110; FVY[NF] = VY[i] * 0.3 - dy / d * 110; FVZ[NF] = 0;
-      FR[NF] = R[i]; FSH[NF] = SH[i]; NF++;
+      FR[NF] = R[i]; FSH[NF] = SH[i]; FK[NF] = 0; NF++;
     }
     const l = --N;
     X[i] = X[l]; Y[i] = Y[l]; VX[i] = VX[l]; VY[i] = VY[l];
@@ -1212,19 +1310,44 @@ export function collect(dt) {
       binned++; slitIn++; slitLamp[k] = 1;
     }
   }
+  const hr = TOWER && holeTakes() ? holeRim() : 0;      // the black hole swallows what has come over its rim
+  if (hr > 0) for (let i = N - 1; i >= 0; i--) {
+    const dx = X[i] - holeX, dy = Y[i] - holeY, d2 = dx * dx + dy * dy; if (d2 >= hr * hr) continue;
+    bank(TY[i]); sweptZone = building.zoneAt(X[i], Y[i]); sweptCount++;
+    if (NF < MAXF) {
+      const d = Math.sqrt(d2), v = d > 1e-3 ? -(VX[i] * dx + VY[i] * dy) / d : 0;      // how fast it was coming in
+      FX[NF] = X[i]; FY[NF] = Y[i]; FZ[NF] = R[i]; FVX[NF] = d; FVY[NF] = Math.atan2(dy, dx); FVZ[NF] = Math.min(HOLE.roll[1] * hr, Math.max(HOLE.roll[0] * hr, v)); FR[NF] = FR0[NF] = R[i]; FSH[NF] = SH[i]; FK[NF] = 1; NF++;
+    }
+    const l = --N;
+    X[i] = X[l]; Y[i] = Y[l]; VX[i] = VX[l]; VY[i] = VY[l]; R[i] = R[l]; IM[i] = IM[l]; SH[i] = SH[l]; TY[i] = TY[l]; helpers.replaced(i, l, true);
+    binned++; holeIn++; holeTotal++;
+  }
   if (INDOOR) countRooms();
 }
 
 export function updateFalling(dt) {
   updateAloft(dt);
+  const hr = holeRim(), least = HOLE.throat * hr * 2;
   for (let i = NF - 1; i >= 0; i--) {
-    FVZ[i] -= 980 * dt;
-    FX[i] += FVX[i] * dt; FY[i] += FVY[i] * dt; FZ[i] += FVZ[i] * dt;
-    const dx = FX[i] - col.x, dy = FY[i] - col.y, d = Math.hypot(dx, dy), m = Math.max(0, col.intakeR - FR[i]);
-    if (d > m) { FX[i] = col.x + dx / d * m; FY[i] = col.y + dy / d * m; }
-    if (FZ[i] < -PIT_DEPTH + 12) {
+    let gone = false;
+    if (FK[i]) {                           // down the black hole's funnel: in, faster and faster, and round it the way the litter outside goes round
+      const k = hr > 0 ? Math.max(HOLE.throat, Math.min(1, FVX[i] / hr)) : 1;      // how far out it is, as a share of the rim
+      FVZ[i] += HOLE.gain * hr / k * dt; FVY[i] -= HOLE.spin * Math.min(HOLE.spinMost, 1 / (k * Math.sqrt(k))) * dt;
+      const d = FVX[i] = Math.max(0, Math.min(hr, FVX[i]) - FVZ[i] * dt), r = FR[i] = Math.min(FR0[i], FR[i], HOLE.fit * d);
+      const e = Math.min(1, (hr - d) / (0.15 * hr + 1e-6)), dd = Math.max(d, HOLE.throat * hr), m = HOLE.well * hr * hr / (dd * dd) * e * e * (3 - 2 * e), q = 1 / Math.sqrt(1 + m * m);      // the funnel's slope where it touches, eased in at the rim; it stands off the funnel along the normal there
+      const dc = d - r * m * q, a = FVY[i];
+      FX[i] = holeX + Math.cos(a) * dc; FY[i] = holeY + Math.sin(a) * dc; FZ[i] = Math.min(FZ[i], wellZ(d, hr) + r * q);      // never up again, whatever the rim does as it closes
+      gone = hr <= 0 || d <= least || r < 0.6;
+    } else {
+      FVZ[i] -= 980 * dt;
+      FX[i] += FVX[i] * dt; FY[i] += FVY[i] * dt; FZ[i] += FVZ[i] * dt;
+      const dx = FX[i] - col.x, dy = FY[i] - col.y, d = Math.hypot(dx, dy), m = Math.max(0, col.intakeR - FR[i]);
+      if (d > m) { FX[i] = col.x + dx / d * m; FY[i] = col.y + dy / d * m; }
+      gone = FZ[i] < -PIT_DEPTH + 12;
+    }
+    if (gone) {
       const l = --NF;
-      FX[i] = FX[l]; FY[i] = FY[l]; FZ[i] = FZ[l]; FVX[i] = FVX[l]; FVY[i] = FVY[l]; FVZ[i] = FVZ[l]; FR[i] = FR[l]; FSH[i] = FSH[l];
+      FX[i] = FX[l]; FY[i] = FY[l]; FZ[i] = FZ[l]; FVX[i] = FVX[l]; FVY[i] = FVY[l]; FVZ[i] = FVZ[l]; FR[i] = FR[l]; FSH[i] = FSH[l]; FK[i] = FK[l]; FR0[i] = FR0[l];
     }
   }
 }
@@ -1366,7 +1489,7 @@ export function restore({ scrap: s = 0, organic: o = 0, oxygen = 0, uranium: u =
   spawn(place.left === null ? 0 : Math.max(1, place.left)); if (place.left === 0) { N = 0; cleared = !pack.length; }
   settleGround(); prog = restoration / GOAL; updatePlants(0);
 }
-export function restart() { helpers.clearAll(); emptyPack(); carried = false; seat(collector.x, collector.y, 0); zclean.fill(0); zair.fill(0); slitOpen.fill(0); openFirst(); slitLamp.fill(0); slitIn = 0; sweptCount = 0; deny.t = bought.t = 0; POG.fill(-1); potsPlanted = roomsDone = roomEvents = 0; lastRoom = ''; reachCut = 0; vacVis = fireVis = blowVis = jetVis = 0; pz = pvz = 0; thrusting = jetHeld = jetDry = trigger = acting = false; landings = 0; scrap = 0; organic = 0; uranium = 0; papers.length = 0; pulseWait = 0; restoration = 0; prog = 0; NP = 0; planted.fill(0); plantMsg = ''; green.fill(0); greenPix.fill(0); round = 1; won = false; wonFor = 0; ghostKind = -1; tool = BROOM; for (const k in lvl) lvl[k] = 0; applyStats(); fuel = stat.jetFuel; gusting = gustDry = gustHeld = false; gustVis = 0; gustLeft = stat.gustTime; resetAir(); spawn(); place(START.x, START.y, START.yaw); }
+export function restart() { helpers.clearAll(); emptyPack(); carried = false; seat(collector.x, collector.y, 0); zclean.fill(0); zair.fill(0); slitOpen.fill(0); openFirst(); slitLamp.fill(0); slitIn = 0; sweptCount = 0; deny.t = bought.t = 0; POG.fill(-1); potsPlanted = roomsDone = roomEvents = 0; lastRoom = ''; reachCut = 0; vacVis = fireVis = blowVis = jetVis = 0; pz = pvz = 0; thrusting = jetHeld = jetDry = trigger = acting = false; landings = 0; scrap = 0; organic = 0; uranium = 0; papers.length = 0; pulseWait = 0; holeWait = 0; holeAge = 1e9; holeIn = 0; restoration = 0; prog = 0; NP = 0; planted.fill(0); plantMsg = ''; green.fill(0); greenPix.fill(0); round = 1; won = false; wonFor = 0; ghostKind = -1; tool = BROOM; for (const k in lvl) lvl[k] = 0; applyStats(); fuel = stat.jetFuel; gusting = gustDry = gustHeld = false; gustVis = 0; gustLeft = stat.gustTime; resetAir(); spawn(); place(START.x, START.y, START.yaw); }
 export function nextMess() { if (!cleared || INDOOR) return; round++; spawn(); changes++; }
 export function checkCleared() { if (!cleared && N === 0 && NF === 0 && total > 0 && !pack.length && !aloftShots()) cleared = true; return cleared; }
 
@@ -1425,7 +1548,7 @@ export function set(o) {
   if ('firing' in o) setFiring(o.firing);
   if ('clear' in o) { binned += N; N = 0; helpers.forget(); }                 // pretend everything was collected
   if ('coins' in o) scrap = o.coins;
-  if ('organic' in o) organic = o.organic; if ('uranium' in o) uranium = o.uranium; if ('pulse' in o) return firePulse();
+  if ('organic' in o) organic = o.organic; if ('uranium' in o) uranium = o.uranium; if ('pulse' in o) return firePulse(); if ('hole' in o) return throwHole();
   if ('plants' in o) for (const q of o.plants) { if (plant(q[2], q[0], q[1], true)) PG[NP - 1] = q[3] ?? 1; }
   if ('burrows' in o) for (const [x, y] of o.burrows) dig(x, y, true);
   if ('sweptRooms' in o) { for (const z of o.sweptRooms) collectWhere((x, y) => building.zoneAt(x, y) === z); countRooms(); updatePlants(0); }      // zone numbers: these rooms are swept
@@ -1565,6 +1688,8 @@ export const view = Object.freeze({
   get time() { return time; },                              // seconds
   get pulse() { return economy.pulse; },                    // the pyramid's pulse: see economy.pulse
   get gust() { return economy.gust; },                      // and its gust: see economy.gust
+  get hole() { return economy.hole; },                      // and its black hole: see economy.hole
+  get pit() { return economy.pit; },                        // and the one hole there is in the floor: see economy.pit
   // what the player planted. K: 0 flower patch, 1 bush, 2 tree. G: growth 0 … 1. S: per-plant seed 0..1
   plants: Object.freeze({ get n() { return NP; }, X: PX, Y: PY, K: PK, G: PG, S: PS }),
   // hedgehogs, one per burrow: n, X, Y, yaw, state (HELPER in helpers.js: 0 asleep on its doorstep, 1 walking to a piece, 2 pushing,
@@ -1593,6 +1718,21 @@ export const economy = Object.freeze({
     nozzle: GUST.nozzle, mouth: GUST.mouth, half: GUST.half, get reach() { return stat.gustR; }, get length() { return Math.min(gustLen, stat.gustR); },
     get speed() { return stat.gustV; }, get power() { return stat.gustV / GUST.speed; }, far: GUST.far, edge: GUST.edge,
     get hit() { return gusting ? gustHit : 0; }, get count() { return gustCount; }, get dry() { return gustDries; }, get refused() { return gustRefused; } }),
+  // The black hole (the pyramid): owned; ready 0 just thrown … 1 can be thrown; wait: s until then; count: times thrown; refused: times its
+  // key found it recharging or with nowhere to land. The last one: x, y where it lies; fromX, fromY where it was thrown from; age: s since
+  // the throw (huge when there has been none); it is `fly` s on its way, opens, and `life` s after landing it is gone, having closed over
+  // the last `shut` s; open: how far open it is now, 0 … 1; on: it is there, open or opening or closing; flying: it is on its way.
+  // radius: cm of the hole when fully open, reach: cm it pulls from (both of the one that is out; of the next one while none is); rim: cm
+  // of the hole right now. Inside the rim the floor is a funnel, well × rim × (rim / distance from the middle − 1) deep, cut off where it
+  // is `throat` × rim wide. turn: which way round what it pulls goes, as the sign of the change of its angle. swallowed: pieces this one
+  // has taken, total: all of them so far.
+  hole: Object.freeze({ get owned() { return !!lvl.hole; }, get ready() { return stat.holeT ? 1 - holeWait / stat.holeT : 1; }, get wait() { return holeWait; }, get count() { return holeCount; }, get refused() { return holeRefused; },
+    get x() { return holeX; }, get y() { return holeY; }, get fromX() { return holeFromX; }, get fromY() { return holeFromY; }, get age() { return holeAge; },
+    fly: HOLE.fly, life: HOLE.life, shut: HOLE.shut, get open() { return holeOpen(holeAge); }, get on() { return holeAge >= HOLE.fly && holeAge < HOLE.fly + HOLE.life; }, get flying() { return holeAge < HOLE.fly; },
+    get radius() { return holeAge < HOLE.fly + HOLE.life ? holeR : stat.holeR; }, get reach() { return (holeAge < HOLE.fly + HOLE.life ? holeR : stat.holeR) * HOLE.reach; }, get rim() { return holeRim(); },
+    well: HOLE.well, throat: HOLE.throat, turn: -1, get swallowed() { return holeIn; }, get total() { return holeTotal; } }),
+  // The one hole there is in the floor: the black hole while it is open, else the collector's intake where there is one. r: its radius, 0: none.
+  pit: Object.freeze({ get x() { return TOWER && holeRim() > 0 ? holeX : col.x; }, get y() { return TOWER && holeRim() > 0 ? holeY : col.y; }, get r() { const r = TOWER ? holeRim() : 0; return r > 0 ? r : gone() ? 0 : col.intakeR; } }),
   tower: TOWER, indoor: INDOOR, get pots() { return potsPlanted; }, potCount: TOWER ? 0 : NPOT, get oxygen() { return o2bank; },
 });
 

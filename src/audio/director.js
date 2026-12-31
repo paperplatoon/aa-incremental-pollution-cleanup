@@ -22,6 +22,8 @@ const PULSE = { full: 120, slack: 0.25 };
 // The gust. deep: a charge below this share, once full again, is worth a cue. last: s; with less air than this left the stream is running out.
 // slack: s, as the pulse's: a charge that fills faster than it can was loaded or bought, not lived through
 const GUST = { deep: 0.5, last: 0.5, slack: 0.25 };
+// The black hole. full: cm of radius at which it sounds its largest. slack: s, as the pulse's
+const HOLE = { full: 62, slack: 0.25 };
 // Lockers and notice boards. hand: cm; a locker opened, or ivy planted, from further off than this was not done by the player but loaded. sown: growth
 // up to which ivy counts as planted just now; ripe: growth from which it can get to 1 by growing. locker, ivy, note, growing: cm at which each falls
 // silent, and least: a clear note is never quieter than this. scatter: cm; pieces that lie this much elsewhere are a new scatter, which only a load makes
@@ -51,6 +53,7 @@ export function createDirector({ levels = gameLevels, goal = sim.GOAL, gate = ()
     jet: 0, height: 0, climb: 0,           // the jetpack: its jets 0 … 1; the feet above the ground, cm; cm/s, negative when falling
     indoor: false, room: 0, foul: 0,       // indoors: which room the player is in (0: the corridor and the doorways), and its air, 0 clear … 1 thick with fumes, eased
     gust: 0, gustPower: 1, gustHit: 0, gustEnd: 0,       // the gust: 1 while it blows; its air's speed, 1 before upgrades; pieces in its fan; 0 air enough … 1 the last of it
+    hole: 0, holeSize: 0, holeLeft: 1,     // the black hole: how far open it is, 0 … 1; its size, 0 … 1 the largest there is; the share of its time it has left
     ivyNear: 0, ivyPan: 0,                 // the nearest soot ivy that is growing right now: 1 close by … 0 out of earshot
     aloft: 0, wash: 0,                     // how near the ceiling, 0 … 1; how near the ground the jets blow at: 1 on it … 0 out of reach
   };
@@ -59,7 +62,7 @@ export function createDirector({ levels = gameLevels, goal = sim.GOAL, gate = ()
   let jetOwned = false, jetHeight = 0, jetClimb = 0, jetFuel = 1, landings = 0, lit = false, flying = false, thirsty = false, sinceLit = 9;
   let pots = 0, roomEvents = 0;
   const lastOpen = [], lastIvy = [];
-  let uranium = 0, pulseOwned = false, pulses = 0, pulseWait = 0;
+  let uranium = 0, pulseOwned = false, pulses = 0, pulseWait = 0, holeOwned = false, holes = 0, holeWait = 0, holeRefusals = 0, holeAge = 1e9;
   let gustOwned = false, gusts = 0, gustDries = 0, gustRefusals = 0, gustCharge = 1, drained = false;
   let fresh = true, sampled = 0, lastNF = 0, lastN = 0;
   let binned = 0, scrap = 0, organic = 0, levelSum = 0, round = 0, restoration = 0, cleared = false, won = false, message = '';
@@ -151,6 +154,25 @@ export function createDirector({ levels = gameLevels, goal = sim.GOAL, gate = ()
     if (P.count === pulses && pulseWait > 0 && P.wait <= 0 && pulseWait <= dt + PULSE.slack) emit('pulse-ready');
   }
 
+  // The black hole: its hum follows the hole itself; its throw, its closing, a press that throws nothing and its being ready again are moments.
+  const holeSize = h => clamp01(h.radius / HOLE.full);
+  function holeNow(h) {                    // the continuous part
+    const out = !!h && h.owned && h.on; frame.hole = out ? h.open : 0; frame.holeSize = out ? holeSize(h) : 0; frame.holeLeft = out ? clamp01(1 - (h.age - h.fly) / h.life) : 1;
+  }
+  function rememberHole(h) { holeOwned = !!h && h.owned; holes = h ? h.count : 0; holeWait = h ? h.wait : 0; holeRefusals = h ? h.refused : 0; holeAge = h ? h.age : 1e9; }
+  function holeCounts(h) {                 // never loaded or reset, so a jump does not hide them
+    if (!h) return;
+    if (h.count > holes) { const e = emit('hole'); e.strength = holeSize(h); e.fly = h.fly; }
+    if (h.refused > holeRefusals) emit('hole-refused');
+  }
+  function holeEvents(view, economy, dt) {
+    const h = view.hole; if (!h || !h.owned) return;
+    if (!holeOwned) { if ((economy.uranium || 0) < uranium) emit('hole-bought'); return; }      // paid for: not a load
+    const closes = h.fly + h.life - h.shut;      // its age when it begins to close. A reset or a load takes the hole away at once: its age leaps, and nothing closes
+    if (h.count === holes && holeAge < closes && h.age >= closes && h.age <= closes + dt + HOLE.slack) { const e = emit('hole-shut'); e.strength = holeSize(h); e.shut = h.shut; }
+    if (h.count === holes && holeWait > 0 && h.wait <= 0 && holeWait <= dt + HOLE.slack) emit('hole-ready');
+  }
+
   function gustNow(g) {                    // the continuous part
     frame.gust = g && g.owned && g.on ? 1 : 0; frame.gustPower = g ? g.power : 1; frame.gustHit = frame.gust ? g.hit : 0; frame.gustEnd = frame.gust ? clamp01(1 - g.left / GUST.last) : 0;
   }
@@ -196,7 +218,7 @@ export function createDirector({ levels = gameLevels, goal = sim.GOAL, gate = ()
   }
 
   function remember(view, economy, headX, headY) {
-    rememberPulse(view, economy); rememberGust(view.gust); rememberFound(view.building);
+    rememberPulse(view, economy); rememberGust(view.gust); rememberHole(view.hole); rememberFound(view.building);
     lastTool = toolOf(view); lastGhost = ghostOf(view); lastGate = !!gate(); lastQuarter = quarterOf(economy);
     pots = economy.pots || 0; roomEvents = view.building ? view.building.events : 0; lastHelped = helped(); lastBurrows = view.helpers ? view.helpers.n : 0;
     for (let i = 0; i < lastBurrows; i++) lastPhase[i] = view.helpers.phase[i];
@@ -221,7 +243,7 @@ export function createDirector({ levels = gameLevels, goal = sim.GOAL, gate = ()
     frame.suctionPan = cd > 1 ? (cx * Math.sin(p.yaw) - cy * Math.cos(p.yaw)) / cd : 0;   // the player's right is (sin yaw, -cos yaw)
 
     frame.x = p.x; frame.y = p.y; frame.yaw = p.yaw; frame.blowing = clamp01(view.blowing || 0); frame.blowPower = view.blower ? view.blower.power : 1;
-    frame.blownPieces = frame.blowing > 0.05 ? cone(view, fx, fy) : 0; listen(view); jetNow(view); gustNow(view.gust);
+    frame.blownPieces = frame.blowing > 0.05 ? cone(view, fx, fy) : 0; listen(view); jetNow(view); gustNow(view.gust); holeNow(view.hole);
     const inAir = frame.height > JET.air; if (inAir) frame.blowing = frame.blownPieces = 0;
 
     // A room swept clean. The sim's own count never moves on a load, so it is heard even when so much went at once that the rest looks like one
@@ -229,7 +251,7 @@ export function createDirector({ levels = gameLevels, goal = sim.GOAL, gate = ()
     const pulsed = !fresh && !!view.pulse && view.pulse.count > pulses, blast = () => { emit('pulse').strength = clamp01(view.pulse.hit / PULSE.full); };      // likewise: the count is never loaded or reset
     const blown = !fresh; if (fresh) drained = false;
     if (fresh || jumped(view, economy, dt)) {                // shown as found
-      if (blown) gustCounts(view.gust); fresh = false; frame.pushSpeed = frame.walkSpeed = frame.movingPieces = 0; frame.movingMix.fill(0); frame.ivyNear = 0;
+      if (blown) { gustCounts(view.gust); holeCounts(view.hole); } fresh = false; frame.pushSpeed = frame.walkSpeed = frame.movingPieces = 0; frame.movingMix.fill(0); frame.ivyNear = 0;
       breathe(view, null); jetAsFound(view.jet); remember(view, economy, headX, headY); if (swept) emit('room-clean').kind = view.building.done; if (pulsed) blast(); return frame;
     }
 
@@ -237,10 +259,10 @@ export function createDirector({ levels = gameLevels, goal = sim.GOAL, gate = ()
     if (economy.round > round) emit('mess-arrived');
     else {
       const gain = bankedEvents(view, economy);
-      const learned = view.pulse && view.pulse.owned && !pulseOwned || view.gust && view.gust.owned && !gustOwned;      // these have cues of their own
+      const learned = view.pulse && view.pulse.owned && !pulseOwned || view.gust && view.gust.owned && !gustOwned || view.hole && view.hole.owned && !holeOwned;      // these have cues of their own
       if (!learned && sumLevels() > levelSum && (economy.scrap < scrap + gain || economy.organic < organic || (economy.uranium || 0) < uranium)) emit('bought');      // hedgehogs' lessons cost organic matter, the upgrades of the pulse and the gust uranium
     }
-    if (pulsed) blast(); pulseEvents(view, economy, dt); gustCounts(view.gust); gustEvents(view, economy, dt); foundEvents(view);
+    if (pulsed) blast(); pulseEvents(view, economy, dt); gustCounts(view.gust); gustEvents(view, economy, dt); holeCounts(view.hole); holeEvents(view, economy, dt); foundEvents(view);
     if (view.building) { if (economy.pots > pots) emit('potted'); }
     else for (let k = 0; k < PLANTS.length; k++) if (economy.planted[k] > lastPlanted[k]) emit('planted').kind = k;
     if (economy.message && economy.message !== message) emit('refused');

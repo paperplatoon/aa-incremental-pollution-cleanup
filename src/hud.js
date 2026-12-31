@@ -24,7 +24,7 @@ export function initHud({ continuing = false } = {}) {
   if (T) {                                 // the pyramid: nearly everything is said by the room itself
     document.body.classList.add('tower'); gardenEl.style.display = 'none';
     for (const id of ['airbox', 'bankChip', 'uraniumChip']) $(id).classList.remove('hidden');
-    rows = [...common, [keys('E') + ' or click', 'open a station, a locker or a notice board'], [keys('F') + ' or right click', 'pulse, once it is built'], [keys('Q') + ' held', 'gust, once it is built'], ['Click', 'open a vent'], [keys('G') + ' ' + keys('B'), 'ride the lift down, or back up'], ...tail];
+    rows = [...common, [keys('E') + ' or click', 'open a station, a locker or a notice board'], [keys('F') + ' or right click', 'pulse, once it is built'], [keys('Q') + ' held', 'gust, once it is built'], [keys('C'), 'black hole, once it is built'], ['Click', 'open a vent'], [keys('G') + ' ' + keys('B'), 'ride the lift down, or back up'], ...tail];
   } else if (B) {                                 // indoors: other words on the meter
     $('meterName').textContent = 'Clean air';
     rows = [...common, [keys('7') + ' held by an empty pot', 'plant it'], [keys('Tab'), 'upgrades'], [keys('G'), 'leave, at the entrance'], ...tail];
@@ -94,6 +94,9 @@ export function initHud({ continuing = false } = {}) {
     gustPower: ['Blows litter faster', svg('<path d="M4 15q5-6 10 0t10 0h18M35 8l7 7-7 7M4 34q5-6 10 0t10 0h18M35 27l7 7-7 7" stroke-width="4.5"/>')],
     gustReach: ['Reaches further', svg('<path d="M4 12q4.5-5 9 0t9 0M4 24h27M25 18l6 6-6 6M4 36q4.5-5 9 0t9 0"/><path d="M41 6v36" stroke-dasharray="5 5"/>')],
     gustCharge: ['Refills sooner', svg('<circle cx="24" cy="26" r="15"/><path d="M19 5h10M15.5 22q4-4 8.5 0t8.5 0M15.5 31q4-4 8.5 0t8.5 0"/>')],
+    hole: ['A hole you toss ahead that swallows litter', svg('<circle cx="24" cy="24" r="6" fill="currentColor"/><path d="M24 7a17 17 0 0 1 17 17M24 41A17 17 0 0 1 7 24M35 24a11 11 0 0 1-11 11M13 24a11 11 0 0 1 11-11"/>')],
+    holeSize: ['A wider hole that pulls from further away', svg('<circle cx="24" cy="24" r="8" fill="currentColor"/><circle cx="24" cy="24" r="17" stroke-dasharray="5 5"/><path d="M37 11l6-6M43 10V5h-5M11 37l-6 6M5 38v5h5"/>')],
+    holeCharge: ['Ready again sooner', svg('<circle cx="24" cy="26" r="15"/><path d="M19 5h10"/><circle cx="24" cy="26" r="3.5" fill="currentColor"/><path d="M24 18a8 8 0 0 1 8 8M24 34a8 8 0 0 1-8-8"/>')],
     ventWidth: ['Every vent opens wider', svg('<path d="M4 41h40M15 41V25h18v16"/><path d="M19 30v6M24 30v6M29 30v6" stroke-width="2"/><path d="M11 33H3M6.5 29.5L3 33l3.5 3.5M37 33h8M41.5 29.5L45 33l-3.5 3.5"/><path d="M4 16h40" stroke-dasharray="3 5"/>')],
     ventReach: ['Vents pull litter in from further away', svg('<path d="M4 42h12M32 42h12M16 42v-5h16v5"/><path d="M12 37a12 12 0 0 1 24 0"/><path d="M4 37a20 20 0 0 1 40 0" stroke-dasharray="4 5"/><path d="M24 8v14M19.5 17.5L24 22l4.5-4.5"/>')],
     ivy: ['Eats soot, leaves the paper', svg('<path d="M12 44c2-12 6-20 12-24s10-8 12-16"/><path d="M22 22c-8 1-12-3-13-9 7-1 12 2 13 9zM27 18c7 3 12 1 15-5-6-3-12-1-15 5zM15 33c-6 0-9-3-10-8 6 0 9 3 10 8zM19 29c6 4 11 3 15-1-5-4-10-4-15 1z"/>')],
@@ -152,9 +155,9 @@ export function initHud({ continuing = false } = {}) {
     show('stScBox', true);
     const key = (M.tabs ? tab : '') + JSON.stringify(M); if (key === stationKey && !mark) return; stationKey = key;
     if (M.tabs) stTabs.innerHTML = M.tabs.map(t => `<button data-tab="${t.id}"${t.id === tab ? ' class="on"' : ''}>${t.name}${M.items.some(i => i.tab === t.id && i.can) ? `<i class="dot ${t.id === 'abilities' ? 'uranium' : 'scrap'}"></i>` : ''}</button>`).join('');
-    // The abilities: a row for each; one row while there is only the choice between them. `tall`: they take two rows, so both tabs hang from the same height and the pills stay under the mouse.
+    // The abilities: a row for each; one row while there is only the choice between them. `tall`: they take several rows, so every tab hangs from the same height (--rows: by how many) and the pills stay under the mouse.
     const items = onTab(M), powers = M.items.filter(i => i.tab === 'abilities' && M.tabs), of = [...new Set(powers.map(i => i.of))], tall = powers.length > of.length, lines = tall && tab === 'abilities' ? of.map(a => items.filter(i => i.of === a)) : [];
-    card.className = 'card ' + M.kind + (tall ? ' tall' : '') + (lines.length ? ' lines' : ''); $('stTitle').textContent = M.title; $('stScrap').textContent = whole(M.scrap); $('stOrg').textContent = whole(M.organic); $('stOrgBox').style.display = M.kind === 'plants' ? '' : 'none'; $('stUr').textContent = whole(M.uranium); $('stUrBox').style.display = M.items.some(i => i.uranium) ? '' : 'none';
+    card.className = 'card ' + M.kind + (tall ? ' tall' : '') + (lines.length ? ' lines' : ''); card.style.setProperty('--rows', of.length); $('stTitle').textContent = M.title; $('stScrap').textContent = whole(M.scrap); $('stOrg').textContent = whole(M.organic); $('stOrgBox').style.display = M.kind === 'plants' ? '' : 'none'; $('stUr').textContent = whole(M.uranium); $('stUrBox').style.display = M.items.some(i => i.uranium) ? '' : 'none';
     const cardOf = i => `<button class="up${i.uranium ? ' rare' : ''}${i.can ? ' can' : ''}${i.maxed ? ' max' : ''}${mark && mark[0] === i.id ? ' ' + mark[1] : ''}" data-id="${i.id}"><span class="art">${UP[i.id][1]}</span><b>${i.name}</b><small>${UP[i.id][0]}</small>`
       + `<span class="pips">${Array.from({ length: i.max }, (_, k) => `<i${k < i.level ? ' class="on"' : ''}></i>`).join('')}</span><span class="lv">${i.level} / ${i.max}</span>`
       + `<span class="price">${i.maxed ? 'Complete' : i.uranium ? `<i class="dot uranium"></i>${whole(i.uranium)}` : `<i class="dot scrap"></i>${whole(i.cost)}${i.organic ? `<i class="dot organic"></i>${whole(i.organic)}` : ''}`}</span></button>`;
@@ -169,7 +172,9 @@ export function initHud({ continuing = false } = {}) {
     fitted = now;
     const c = card.style; c.transform = c.alignSelf = c.marginTop = ''; c.maxWidth = c.maxHeight = 'none'; c.flexShrink = '0';      // at its own size
     const k = Math.min((innerWidth - 24) / card.offsetWidth, (innerHeight - 24) / card.offsetHeight);
-    if (k < 1) { c.transform = `scale(${k.toFixed(4)})`; c.alignSelf = 'center'; c.marginTop = '0'; } else c.maxWidth = c.maxHeight = c.flexShrink = '';
+    if (k < 1) { c.transform = `scale(${k.toFixed(4)})`; c.alignSelf = 'center'; c.marginTop = '0'; return; }
+    c.maxWidth = c.maxHeight = c.flexShrink = '';
+    if (card.getBoundingClientRect().bottom > innerHeight - 12) { c.alignSelf = 'center'; c.marginTop = '0'; }      // it fits, but not hung from where the style sheet hangs it
   }
   window.addEventListener('resize', () => drawStation());
   const buyHere = id => { if (id) drawStation([id, stationBuy(stationAt, id) ? 'pop' : 'no']); };
@@ -232,7 +237,7 @@ export function initHud({ continuing = false } = {}) {
   let airKey = '', potKey = '', airEvents = A ? A.events : 0, wasLow = false, blackouts = A ? A.blackouts : 0;
   function drawAir() {
     if (!A) return;
-    drawGust();
+    drawGust(); drawHole();
     const t = A.tank / A.capacity, h = A.health / A.maxHealth, state = A.filling ? 'fill' : A.near ? 'full' : !A.foul ? 'clean' : A.tank <= 0 ? 'out' : t < 0.25 ? 'low' : 'foul';
     const key = `${Math.round(t * 250)}|${Math.round(h * 250)}|${Math.ceil(A.tank)}|${A.capacity}|${state}`;
     if (key !== airKey) {
@@ -280,6 +285,13 @@ export function initHud({ continuing = false } = {}) {
   }
   const next = level.gate.needsWon && LEVELS[level.gate.to] ? LEVELS[level.gate.to].name : '';
   const pulseEl = $('pulse'); let pulseKey = -2;
+  // The black hole's dial: a ring that fills as it recharges. It shakes its head when the key is pressed and nothing can be thrown. Every frame, like the gust's bar, so that it answers the key at once.
+  const holeEl = $('hole'); let holeKey = -2, holeNo = economy.hole ? economy.hole.refused : 0;
+  function drawHole() {
+    const K = economy.hole, key = K.owned ? Math.round(K.ready * 100) : -1;
+    if (key !== holeKey) { holeKey = key; holeEl.classList.toggle('hidden', key < 0); holeEl.classList.toggle('ready', key >= 100); holeEl.style.setProperty('--p', K.ready.toFixed(2)); }
+    if (K.refused !== holeNo) { holeNo = K.refused; holeEl.classList.remove('no'); void holeEl.offsetWidth; holeEl.classList.add('no'); }
+  }
   let liftWas = economy.won;              // the pyramid: one word when the lift unlocks, and none before
   const api = {
     update({ fps, phys, quality }) {     // strings

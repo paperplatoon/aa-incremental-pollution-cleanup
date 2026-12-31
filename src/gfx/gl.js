@@ -139,9 +139,11 @@ export function createKit(gl, quality, indoor = null) {  // quality: the live va
     gl.deleteShader(s);
     throw new Error(`${name}: ${type === gl.VERTEX_SHADER ? 'vertex' : 'fragment'} shader does not compile\n${log}\n${near}`);
   }
-  // program(name, vs, fs) → { p, u } with u.<uniform> locations. The Frame block, noise, lighting and fog are already included.
-  function program(name, vs, fs) {
-    const head = `#version 300 es\nprecision highp float;\nprecision highp int;\n` + FRAME_GLSL + NOISE_GLSL + AIR;
+  // program(name, vs, fs, { extensions }) → { p, u } with u.<uniform> locations. The Frame block, noise, lighting and fog are already included.
+  // extensions: GLSL extensions to switch on in both stages, e.g. ['GL_EXT_conservative_depth']. Ask gl.getExtension for one first: a
+  // shader that names an extension the browser lacks does not compile.
+  function program(name, vs, fs, { extensions = [] } = {}) {
+    const head = `#version 300 es\n${extensions.map(e => `#extension ${e} : enable\n`).join('')}precision highp float;\nprecision highp int;\n` + FRAME_GLSL + NOISE_GLSL + AIR;
     const p = gl.createProgram(), a = compile(gl.VERTEX_SHADER, head + vs, name), b = compile(gl.FRAGMENT_SHADER, head + LIGHT_GLSL + FOG + fs, name);
     gl.attachShader(p, a); gl.attachShader(p, b); gl.linkProgram(p);
     gl.deleteShader(a); gl.deleteShader(b);
@@ -198,6 +200,19 @@ export function createKit(gl, quality, indoor = null) {  // quality: the live va
   const QUAD = new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]);
   const quad = mesh({ attributes: [{ loc: 0, size: 2, data: QUAD }], mode: gl.TRIANGLE_STRIP });      // -1..1 at location 0
 
+  // settle(): for a part whose shader writes its own depth and has promised that it is never nearer than its polygons (the litter),
+  // called before it draws in the opaque pass. A GPU that works in tiles (Apple's) puts off shading opaque surfaces until it knows which
+  // of them are seen, and until it has settled that it does not test such a part's pixels against them: all of the part that is behind
+  // a wall is shaded in full, then thrown away. One draw across the screen that writes nothing makes it settle what has been drawn so
+  // far. No pixel changes, and a GPU that draws at once does next to nothing. Expects and leaves the opaque pass's state.
+  let still = null;
+  function settle() {
+    still ??= program('settle', 'layout(location=0) in vec2 aPos; void main(){ gl_Position = vec4(aPos, 0.0, 1.0); }', 'out vec4 o; void main(){ o = vec4(0.0); }');
+    gl.useProgram(still.p); gl.disable(gl.DEPTH_TEST); gl.depthMask(false); gl.colorMask(false, false, false, false);
+    quad.draw();
+    gl.colorMask(true, true, true, true); gl.depthMask(true); gl.enable(gl.DEPTH_TEST);
+  }
+
   // ── per-frame uniform block
   const ubo = gl.createBuffer(), uboData = new Float32Array(FRAME_FLOATS);
   gl.bindBuffer(gl.UNIFORM_BUFFER, ubo); gl.bufferData(gl.UNIFORM_BUFFER, uboData.byteLength, gl.DYNAMIC_DRAW);
@@ -212,5 +227,5 @@ export function createKit(gl, quality, indoor = null) {  // quality: the live va
   }
   const bindFrame = () => { gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, ubo); if (airTex) { gl.activeTexture(gl.TEXTURE0 + AIR_UNIT); gl.bindTexture(gl.TEXTURE_2D, airTex); gl.activeTexture(gl.TEXTURE0); } };
 
-  return { gl, quality, breathe, program, buffer, mesh, quad, QUAD, setFrame, bindFrame, setAir, glsl, SHADOW_UNIT, norm3, cross, dot3, scale3, mix, mix3, clamp01, mul4 };
+  return { gl, quality, breathe, program, buffer, mesh, quad, QUAD, settle, setFrame, bindFrame, setAir, glsl, SHADOW_UNIT, norm3, cross, dot3, scale3, mix, mix3, clamp01, mul4 };
 }

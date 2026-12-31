@@ -3,8 +3,9 @@
 //
 //   scale           rendered pixels per device pixel, each way; the final pass enlarges with bilinear filtering
 //   msaa            samples per pixel in the scene target (0, 2, 4)
-//   packed          scene and bloom targets in R11F_G11F_B10F, half the memory traffic of RGBA16F. Off in every tier: it saves
-//                   much, but smooth gradients get a little coarser, which is for the art director to decide. Try ?packed=1
+//   packed          scene and bloom targets in R11F_G11F_B10F, half the memory traffic of RGBA16F. Off in every tier: it saves a
+//                   seventh of a frame, but it is a different picture (one pixel in ten is off by more than 2 levels of 255, and
+//                   in the restored clearing one in four by more than 8), which is for the art director to decide. Try ?packed=1
 //   shadow          size of the sun's shadow map; pcf: comparisons per lookup, 9 or 4
 //   bloom           most mip levels of bloom, 0 = off (look.post.bloom.levels is the upper limit)
 //   floraDensity    share of grass, reeds and clover tufts drawn
@@ -20,17 +21,19 @@ export const MIN_RATIO = 0.67;           // never fewer rendered pixels than thi
 export const MAX_RATIO = 2;              // never more device pixels than this per CSS pixel
 
 const { high, medium, low } = TIERS;
-// The governor's ladder, best first. cost: GPU time relative to the top, measured on an Apple M2 at 3024x1964 (see tools/bench.mjs).
+// The governor's ladder, best first. cost: GPU time relative to the top, measured on an Apple M2 at 3024x1964: the mean of a littered
+// hall of the pyramid, its first floor and the first clearing, which agree to within 0.04 (measure again after a change to what a frame
+// costs: tools/bench.mjs with --extra "q=<rung>").
 export const LADDER = [
   { name: 'high', cost: 1, ...high },
-  { name: 'high 85%', cost: 0.79, ...high, scale: 0.85 },
-  { name: 'high 75%', cost: 0.71, ...high, scale: 0.75 },
-  { name: 'high 67%', cost: 0.60, ...high, scale: 0.67 },
-  { name: 'high 67% msaa2', cost: 0.53, ...high, scale: 0.67, msaa: 2 },
-  { name: 'high 67% msaa0', cost: 0.44, ...high, scale: 0.67, msaa: 0 },
-  { name: 'high 67% msaa0 shadow1024', cost: 0.435, ...high, scale: 0.67, msaa: 0, shadow: 1024 },
-  { name: 'medium', cost: 0.41, ...medium, scale: 0.67, msaa: 0 },
-  { name: 'low', cost: 0.26, ...low },
+  { name: 'high 85%', cost: 0.75, ...high, scale: 0.85 },
+  { name: 'high 75%', cost: 0.63, ...high, scale: 0.75 },
+  { name: 'high 67%', cost: 0.52, ...high, scale: 0.67 },
+  { name: 'high 67% msaa2', cost: 0.49, ...high, scale: 0.67, msaa: 2 },
+  { name: 'high 67% msaa0', cost: 0.40, ...high, scale: 0.67, msaa: 0 },
+  { name: 'high 67% msaa0 shadow1024', cost: 0.39, ...high, scale: 0.67, msaa: 0, shadow: 1024 },
+  { name: 'medium', cost: 0.37, ...medium, scale: 0.67, msaa: 0 },
+  { name: 'low', cost: 0.22, ...low },
 ];
 
 // ?q=high | medium | low, or a rung number; single values can be overridden for measuring, e.g. ?q=high&msaa=0&scale=0.75

@@ -65,7 +65,7 @@ void main(){
       sceneFbo = gl.createFramebuffer(); const f = sceneFbo; owned.push(() => gl.deleteFramebuffer(f));
       gl.bindFramebuffer(gl.FRAMEBUFFER, sceneFbo); renderbuffer(internal, gl.COLOR_ATTACHMENT0);
     } else sceneFbo = resolveFbo;
-    renderbuffer(gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT);
+    renderbuffer(gl.DEPTH24_STENCIL8, gl.DEPTH_STENCIL_ATTACHMENT);          // the stencil is the litter's (src/parts/README.md): 0 when the opaque pass begins
     const ok = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
     for (let k = 0, bw = w, bh = h; k < levels && Math.min(bw, bh) > 8; k++) {
       bw = Math.max(1, bw >> 1); bh = Math.max(1, bh >> 1); chain.push(target(bw, bh));

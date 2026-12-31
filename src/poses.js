@@ -98,6 +98,17 @@ export const POSES = {
   gustoff() { gusting(0.6); sim.set({ gust: false }); sim.advance(0.5); },
   gustlow() { gusting(0.3, { gustLeft: 0.6 }); },
   gusthand() { gusting(0.6, { pitch: -0.25 }); const p = sim.view.player; return { x: p.x - 4, y: p.y - 4, z: p.eye - 2, yaw: p.yaw + rad(33), pitch: rad(-39), fov: 48 }; },
+  // The black hole (level 6), thrown into dense litter: the ball two thirds of the way there; the hole 0.15 s, 1.5 s and 4 s after it
+  // landed, and as it closes; the largest one; one seen from right above it, and one from beside it with the eyes near the floor.
+  holetoss() { holing(0.3); },
+  holeopen() { holing(0.6); },
+  hole() { holing(1.95); },
+  holelate() { holing(4.45); },
+  holeshut() { holing(5.3); },
+  holenone() { sim.set({ lvl: { hole: 1 }, x: 330, y: 200, yaw: rad(180), pitch: -0.42 }); sim.advance(1.95); },      // the same view with no hole out: what to compare its cost with
+  holebig() { holing(1.95, { lvl: { hole: 1, holeSize: 8 } }); },
+  holedown() { holing(1.95); const h = sim.view.hole; return { x: h.x + 30, y: h.y, z: 150, yaw: rad(180), pitch: rad(-78), fov: 60 }; },
+  holelow() { holing(1.95); const h = sim.view.hole; return { x: h.x + 95, y: h.y + 40, z: 34, yaw: rad(203), pitch: rad(-17), fov: 60 }; },
   // The supply closet: its doors from across the room (shut), from just outside (open), and the inside from the doorway and from the far wall.
   closet() { const D = sim.view.building.closet.door, t = { x: -D.ny, y: D.nx }; sim.set({ x: D.x - D.nx * 300 + t.x * 90, y: D.y - D.ny * 300 + t.y * 90, yaw: Math.atan2(D.ny * 300 - t.y * 90, D.nx * 300 - t.x * 90), pitch: -0.1 }); },
   closetopen() { const D = sim.view.building.closet.door; sim.set({ x: D.x - D.nx * 150, y: D.y - D.ny * 150, yaw: Math.atan2(D.ny, D.nx), pitch: -0.12 }); },
@@ -129,6 +140,8 @@ export const POSES = {
   },
 };
 
+// The black hole built and thrown so long ago, from the middle of the first room towards its west side.
+function holing(seconds, o = {}) { sim.set({ lvl: { hole: 1 }, x: 330, y: 200, yaw: rad(180), pitch: -0.42, ...o }); sim.set({ hole: 1 }); sim.advance(seconds); }
 // The gust built and its key held for so long, looking up the first room's west side.
 function gusting(seconds, o = {}) { sim.set({ lvl: { gust: 1 }, x: 90, y: 230, yaw: rad(90), pitch: -0.35, ...o }); sim.set({ gust: true }); sim.advance(seconds); }
 

@@ -115,7 +115,7 @@
   #stTabs button { position: relative; font: inherit; font-size: 15px; font-weight: 700; color: var(--mute); background: none; border: 0; border-radius: 999px; padding: 6px 26px; cursor: pointer; }
   #stTabs button:hover { color: var(--ink); } #stTabs button.on { background: var(--acc); color: #fff; }
   #stTabs .dot { position: absolute; right: 9px; top: 50%; width: 10px; height: 10px; margin-top: -5px; } #stTabs .dot.scrap { box-shadow: 0 0 0 1px #7d6224 inset; } #stTabs .on .dot { outline: 1.5px solid #fff; }
-  #station .card.tall { align-self: flex-start; margin-top: max(12px, calc(50vh - 337px)); }      /* 337: half the height of the card with two rows */
+  #station .card.tall { align-self: flex-start; margin-top: max(12px, calc(50vh - 79px - var(--rows, 2) * 129px)); }      /* half the height of the card with all the abilities' rows: 158 px and 258 px a row */
   #station .lines #stItems { flex-direction: column; gap: 12px; max-width: 920px; } #station .line { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
   #station .lines .up { width: 174px; padding: 10px 10px 9px; } #station .lines .art { width: 72px; height: 72px; border-radius: 19px; margin-bottom: 4px; } #station .lines .art svg { width: 48px; height: 48px; }
   #station footer { margin-top: 12px; text-align: center; font-size: 12px; color: var(--mute); }
@@ -209,12 +209,17 @@
   #potChip { position: fixed; left: 14px; bottom: 58px; z-index: 2; padding: 7px 12px; font-weight: 700; display: flex; align-items: center; gap: 6px; pointer-events: none; color: var(--mute); }
   #potChip.can { color: inherit; } #potChip .dot { width: 12px; height: 12px; box-shadow: none; margin-left: 4px; }
   .dot.oxygen { background: radial-gradient(circle at 35% 30%, #d9f6ff, #3aa7c9); }
-  #airbox.hidden, #potChip.hidden, #bankChip.hidden, #uraniumChip.hidden, #pulse.hidden, #gust.hidden { display: none; }
-  /* the special abilities, bottom middle: the pulse, a ring that fills as it recharges; the gust, a bar of the air left */
+  #airbox.hidden, #potChip.hidden, #bankChip.hidden, #uraniumChip.hidden, #pulse.hidden, #gust.hidden, #hole.hidden { display: none; }
+  /* the special abilities, bottom middle: the pulse and the black hole, rings that fill as they recharge; the gust, a bar of the air left */
   #powers { position: fixed; left: 50%; bottom: 18px; transform: translateX(-50%); z-index: 2; display: flex; gap: 10px; white-space: nowrap; pointer-events: none; }
   #pulse { display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 8px; font-weight: 700; color: #2c6a1a; }
   #pulse i { width: 26px; height: 26px; border-radius: 50%; background: conic-gradient(#6fd63a calc(var(--p, 1) * 360deg), #0000001f 0); -webkit-mask: radial-gradient(circle, #0000 8px, #000 8.5px); mask: radial-gradient(circle, #0000 8px, #000 8.5px); }
   #pulse.ready i { box-shadow: 0 0 10px #8cff4a; } #pulse:not(.ready) { color: var(--mute); }
+  #hole { display: flex; align-items: center; gap: 9px; padding: 6px 14px 6px 8px; font-weight: 700; color: #4a2f8f; }
+  #hole i { width: 26px; height: 26px; border-radius: 50%; background: radial-gradient(circle, #1c1230 0 6.5px, #0000 7px), conic-gradient(#8a63f0 calc(var(--p, 1) * 360deg), #0000001f 0); -webkit-mask: radial-gradient(circle, #000 0 6.5px, #0000 7px 8px, #000 8.5px); mask: radial-gradient(circle, #000 0 6.5px, #0000 7px 8px, #000 8.5px); }
+  #hole.ready i { box-shadow: 0 0 10px #a98bff; } #hole:not(.ready) { color: var(--mute); }
+  #hole.no { animation: holeNo .25s; } @keyframes holeNo { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  @media (max-width: 990px) { #powers .nm { display: none; } }      /* a narrow window (half a screen): keys and dials only, so that the three stay clear of the oxygen */
   #gust { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 14px 6px 10px; font-weight: 700; color: var(--teal-d); }
   #gust > i { width: 64px; height: 8px; border-radius: 4px; background: #0000001f; overflow: hidden; } #gust > i > i { display: block; height: 100%; width: 0; background: #a39d8b; }
   #gust.ready > i > i { background: color-mix(in srgb, var(--teal) 50%, #fff); } #gust:not(.ready):not(.on) { color: var(--mute); }
@@ -293,8 +298,9 @@
   <footer><kbd>E</kbd> close</footer>
 </div></div>
 <div id="powers">
-  <div id="pulse" class="panel hidden"><i></i><span><kbd>F</kbd> Pulse</span></div>
-  <div id="gust" class="panel hidden"><span><kbd>Q</kbd> Gust</span><i><i id="gustFill"></i></i></div>
+  <div id="pulse" class="panel hidden"><i></i><span><kbd>F</kbd><span class="nm"> Pulse</span></span></div>
+  <div id="gust" class="panel hidden"><span><kbd>Q</kbd><span class="nm"> Gust</span></span><i><i id="gustFill"></i></i></div>
+  <div id="hole" class="panel hidden"><i></i><span><kbd>C</kbd><span class="nm"> Black hole</span></span></div>
 </div>
 <div id="use" class="panel hidden"></div>
 <div id="garden" class="shop panel"></div>

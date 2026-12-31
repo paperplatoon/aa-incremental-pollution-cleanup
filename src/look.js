@@ -121,6 +121,21 @@ export const look = {
     powerGain: 0.25,                                   // how much more of it for twice the power
   },
 
+  // ───────────── The black hole (the pyramid's third special ability; parts/hole.js) ─────────────
+  // Violet where the pulse is green. Nothing of it reflects the room: what is not its own light is black. Linear HDR; bloom starts at 1.3.
+  hole: {
+    rim: srgb(0.80, 0.66, 1.0), rimGain: 4.2,          // the thin ring of light round the hole
+    halo: srgb(0.48, 0.28, 1.0), haloGain: 0.85,       // its glow on the floor beside it
+    stream: srgb(0.52, 0.34, 1.0), streamGain: 0.9,    // the light that swirls over the floor round it, out to its reach
+    well: srgb(0.46, 0.26, 1.0), wellGain: 2.4,        // the streaks that wind down the funnel
+    deep: srgb(0.22, 0.09, 0.60), deepGain: 0.55,      // the funnel's own glow under the rim
+    twist: srgb(0.56, 0.40, 1.0), twistGain: 1.6,      // the twist of light in the air above it
+    orb: srgb(0.76, 0.60, 1.0), orbGain: 3.2,          // the ball on its way: its bright edge, and its glow
+    flash: srgb(0.72, 0.56, 1.0), flashGain: 2.2,      // the ring of light thrown out over the floor as it opens
+    burst: srgb(0.70, 0.54, 1.0), burstGain: 1.5,      // the puff of light where the ball lands
+    litter: srgb(0.50, 0.32, 1.0), litterGain: 2.2,    // its light on the pieces round it
+  },
+
   // ───────────── The world outside the pyramid's windows (parts/vista.js) ─────────────
   // Late afternoon above a sea of smog: cool grey-teal air, amber on the side of the low sun (+x). Linear HDR; bloom starts at 1.3, so all
   // but the sun and the brightest lights stay below it. Directions, sizes and counts are in ART in parts/vista.js.

@@ -620,7 +620,7 @@ test('the pyramid: upgrades are bought at their stations, the lift asks for nine
     sim.set({ pieces: Array.from({ length: 45 }, (_, i) => [40 + (i % 12) * 30, 480 + (i / 12 | 0) * 30, 1]) }); sim.advance(0.1); out.enough = [B.lift.swept, B.lift.open, E.won];
     return out; });
   assert.deepEqual(r.stations, [['broom', 'width,cap,flick'], ['air', 'tank,saver,pump']]); assert.equal(r.buttons, 6); assert.equal(r.shelves, 1); assert.equal(r.signs, 0);
-  assert.deepEqual(r.aim, { kind: 'station', i: 0 }); assert.deepEqual(r.poor, [true, 0]); assert.deepEqual(r.asked, [true, 0, 0, -1, 0, 'width,100,true cap,100,true flick,100,true pulse,0,false gust,0,false ventWidth,100,true ventReach,100,true'], 'a click on a station asks for its menu, and buys nothing'); assert.deepEqual(r.buy, [true, 1, 10, 150, 1]);
+  assert.deepEqual(r.aim, { kind: 'station', i: 0 }); assert.deepEqual(r.poor, [true, 0]); assert.deepEqual(r.asked, [true, 0, 0, -1, 0, 'width,100,true cap,100,true flick,100,true pulse,0,false gust,0,false hole,0,false ventWidth,100,true ventReach,100,true'], 'a click on a station asks for its menu, and buys nothing'); assert.deepEqual(r.buy, [true, 1, 10, 150, 1]);
   assert.equal(r.cap, 8, 'eight of each, and no more'); assert.equal(r.maxed, true);
   assert.deepEqual(r.air, { kind: 'station', i: 1 }); assert.deepEqual(r.tank, [true, 70]); assert.deepEqual(r.none, ['', false]);
   assert.deepEqual(r.lift, [405, 450]); assert.deepEqual(r.short, [404, false, false]); assert.deepEqual(r.enough, [405, true, true]);
@@ -642,14 +642,14 @@ test('the pyramid: uranium is rare and a purse of its own; 25 of it unlocks the 
     const inCloset = () => { let n = 0; for (let i = 0; i < v.N; i++) if (v.X[i] > 430 && v.Y[i] > 450) n++; return n; }; out.closet = inCloset();
     out.had = E.uranium; const snap = JSON.parse(JSON.stringify(sim.snapshot())); sim.restart(); out.reset = [E.uranium, P.owned]; sim.restore(snap); out.back = [E.uranium === out.had, P.owned, snap.place.rare.length];
     return out; });
-  assert.equal(r.rare, 30); assert.deepEqual(r.locked, [false, false]); assert.equal(r.poor, false); assert.deepEqual(r.buy, [true, 5, true, false, 'width,cap,flick,pulse,gust,ventWidth,ventReach'], 'one unlock; its upgrades come on the second floor');
+  assert.equal(r.rare, 30); assert.deepEqual(r.locked, [false, false]); assert.equal(r.poor, false); assert.deepEqual(r.buy, [true, 5, true, false, 'width,cap,flick,pulse,gust,hole,ventWidth,ventReach'], 'one unlock; its upgrades come on the second floor');
   assert.equal(r.radius, 110); assert.deepEqual(r.fired, [true, 1, true, true, 0], 'it throws what is inside its ring, and nothing else');
   assert.ok(r.after[0] < r.before[0] * 0.5 && r.after[1] < r.before[1] * 0.8, `it clears the floor round the player: ${r.before} → ${r.after}`);
   assert.ok(r.far > 40 && r.far < 160, `but before any upgrade it throws nothing far: ${r.far.toFixed(0)} cm at most`); assert.equal(r.again, false);
   assert.deepEqual(r.at19, [false, 1]); assert.deepEqual(r.at20, [1, true]); assert.equal(r.closet, 0, 'nothing is thrown into the closet'); assert.deepEqual(r.reset, [0, false]); assert.ok(r.had >= 5); assert.deepEqual(r.back, [true, true, 1]);
   const two = inLevel(7, sim => { sim.seedRandom(1); sim.restart(); sim.set({ uranium: 100 }); sim.stationBuy(0, 'pulse'); const v = sim.view, r0 = v.pulse.radius;
     return [sim.stationMenu(0).items.map(i => i.id).join(), sim.stationBuy(0, 'pulseRange'), v.pulse.radius - r0, sim.stationBuy(0, 'pulseCharge'), sim.economy.uranium]; });
-  assert.deepEqual(two, ['width,cap,flick,walk,pulse,pulseRange,pulsePower,pulseCharge,gust,ventWidth,ventReach', true, 30, true, 55]);
+  assert.deepEqual(two, ['width,cap,flick,walk,pulse,pulseRange,pulsePower,pulseCharge,gust,hole,ventWidth,ventReach', true, 30, true, 55]);
 });
 
 test('the pyramid: the gust is the second ability: 25 uranium; a held key blows a fan of air over the floor for 4 s, and 12 s fill it again', () => {
@@ -670,7 +670,7 @@ test('the pyramid: the gust is the second ability: 25 uranium; a held key blows 
     sim.set({ gust: false }); const snap = JSON.parse(JSON.stringify(sim.snapshot())); sim.restart(); out.reset = [G.owned, G.charge]; sim.restore(snap); out.back = [G.owned, G.charge, G.on];
     return out; });
   assert.deepEqual(r.locked, [false, false, 0]); assert.equal(r.poor, false);
-  assert.deepEqual(r.buy, [true, 5, true, false, 'pulse:pulse,gust:gust', 'broom,abilities,vents', true], 'one unlock; its upgrades come on the second floor; only the workbench has tabs');
+  assert.deepEqual(r.buy, [true, 5, true, false, 'pulse:pulse,gust:gust,hole:hole', 'broom,abilities,vents', true], 'one unlock; its upgrades come on the second floor; only the workbench has tabs');
   assert.deepEqual(r.fan, [1, 4, 12, 260, 850, true]); assert.deepEqual(r.blowing, [true, 1, true, 3.5, true]); assert.deepEqual(r.late, [true, 0.1]); assert.deepEqual(r.spent, [false, 1, 0.03, false, 0]);
   assert.ok(r.before[0] >= 4 && r.after[0] <= r.before[0] / 4, `the lane ahead: ${r.before[0]} → ${r.after[0]}`); assert.ok(r.after[1] >= r.before[1] * 0.8, `what lies behind the player is not blown away (a few pieces roll into the gap): ${r.before[1]} → ${r.after[1]}`);
   assert.deepEqual(r.held, [false, 1, true]); assert.deepEqual(r.again, [true, 2]); assert.deepEqual(r.little, [false, 1]); assert.deepEqual(r.waits, [false, true, 1]); assert.deepEqual(r.fill, [true, 1]);
@@ -682,6 +682,80 @@ test('the pyramid: the gust is the second ability: 25 uranium; a held key blows 
     const snap = JSON.parse(JSON.stringify(sim.snapshot())); sim.restart(); out.reset = [G.owned, sim.lvl.gustTime]; sim.restore(snap); out.back = [G.owned, sim.lvl.gustTime, G.seconds, G.charge];
     return out; });
   assert.deepEqual(two, { first: 'gust', built: 'gust,gustTime,gustPower,gustReach,gustCharge', bought: [true, true, true, true], now: [0.75, 1.12, 35, 0.9, 1.12], paid: [135, 1], second: 120, reset: [false, 0], back: [true, 2, 5.5, 1] });
+});
+
+test('the pyramid: the black hole is the third ability: 25 uranium; thrown 190 cm ahead it opens for 5 s, swallows the litter round it, and recharges for 30 s', () => {
+  const r = inLevel(6, sim => { sim.seedRandom(1); sim.restart(); const v = sim.view, E = sim.economy, K = v.hole, out = {}, west = Math.PI, north = Math.PI / 2;
+    sim.set({ x: 330, y: 200, yaw: west }); out.locked = [K.owned, sim.set({ hole: 1 }), K.count];
+    sim.set({ uranium: 24 }); out.poor = sim.stationBuy(0, 'hole'); sim.set({ uranium: 30 });
+    out.buy = [sim.stationBuy(0, 'hole'), E.uranium, K.owned, sim.stationBuy(0, 'hole'), sim.stationMenu(0).items.filter(i => i.of === 'hole').map(i => i.id).join()];
+    out.rest = [K.ready, K.on, K.flying, K.open, K.radius, K.reach, sim.HOLE.life, sim.HOLE.fly];
+    const near = r => { let n = 0; for (let i = 0; i < v.N; i++) if (Math.hypot(v.X[i] - 140, v.Y[i] - 200) < r) n++; return n; };      // pieces within r of where it will lie
+    sim.advance(1); out.before = [near(26), near(78)]; const had = { live: v.N, binned: E.binned, purses: E.scrap + E.organic + E.uranium };
+    out.thrown = [sim.set({ hole: 1 }), K.count, Math.round(K.x), Math.round(K.y), K.fromX, K.fromY, K.ready, K.flying, K.on, sim.set({ hole: 1 })];
+    sim.advance(0.4); out.flying = [K.flying, K.on, K.open, K.swallowed, near(78) === out.before[1]];      // on its way: nothing moves yet
+    sim.advance(0.5); out.open = [K.flying, K.on, K.open, K.swallowed > 0, near(26)];      // it has opened under what lay there
+    let most = 0; for (let k = 0; k < 43; k++) { sim.advance(0.1); most = Math.max(most, v.NF); } out.falling = most > 0 && most < 12;      // a few at a time are on their way down
+    out.closing = [K.on, K.open > 0 && K.open < 1]; sim.advance(0.4); out.gone = [K.on, K.open, v.NF];
+    out.haul = [K.swallowed, E.binned - had.binned - K.swallowed, had.live - v.N === E.binned - had.binned, E.scrap + E.organic + E.uranium - had.purses === E.binned - had.binned, K.total]; out.after = near(78);
+    out.wait = [sim.set({ hole: 1 }), +K.wait.toFixed(1)]; sim.advance(23.5); out.at29 = [sim.set({ hole: 1 }), +K.wait.toFixed(1)]; sim.advance(1.2); out.at30 = K.ready;
+    // walls: it lands in front of one; a piece behind that wall, in the closet, stays where it is, and one in the open is swallowed
+    sim.set({ x: 570, y: 330, yaw: north, pieces: [[570, 470, 1], [600, 385, 1]] }); out.wall = [sim.set({ hole: 1 }), Math.round(K.x), +K.y.toFixed(1), Math.hypot(570 - K.x, 470 - K.y) < K.reach];
+    sim.advance(3); out.behind = [v.N, Math.round(v.X[0]), Math.round(v.Y[0]), K.swallowed];
+    // the supply closet: it never opens in there. Its doorway is a wall to it; from inside it goes out through the doorway, or not at all
+    const fresh = (x, y, yaw) => { sim.restart(); sim.set({ lvl: { hole: 1 } }); sim.set({ x, y, yaw }); return [sim.set({ hole: 1 }), +K.x.toFixed(1), +K.y.toFixed(1), K.count > 0 && K.flying, K.refused]; };
+    out.atDoor = fresh(300, 550, 0); out.fromInside = fresh(590, 550, west); out.atItsWall = fresh(590, 550, 0); out.sideways = fresh(590, 550, north);
+    out.stillReady = [K.ready, K.wait]; sim.set({ x: 300, y: 200, yaw: west }); out.busy = [sim.set({ hole: 1 }), sim.set({ hole: 1 }), K.refused - out.sideways[4]];
+    const snap = JSON.parse(JSON.stringify(sim.snapshot())); sim.restart(); out.reset = [K.owned, K.ready, K.on]; sim.restore(snap); out.back = [K.owned, K.ready, K.on];
+    return out; });
+  assert.deepEqual(r.locked, [false, false, 0]); assert.equal(r.poor, false); assert.deepEqual(r.buy, [true, 5, true, false, 'hole'], 'one unlock; its upgrades come on the second floor');
+  assert.deepEqual(r.rest, [1, false, false, 0, 26, 78, 5, 0.45]); assert.deepEqual(r.thrown, [true, 1, 140, 200, 330, 200, 0, true, false, false], 'it lands 190 cm ahead, and there is no second one');
+  assert.deepEqual(r.flying, [true, false, 0, 0, true]); assert.deepEqual(r.open.slice(0, 4), [false, true, 1, true]); assert.equal(r.open[4], 0, 'what lay on the spot has gone in'); assert.equal(r.falling, true);
+  assert.deepEqual(r.closing, [true, true]); assert.deepEqual(r.gone, [false, 0, 0]);
+  assert.ok(r.haul[0] >= 15 && r.haul[0] <= 45, `it takes about what lay within its reach: ${r.haul[0]} of ${r.before[1]}`); assert.ok(r.haul[1] >= 0 && r.haul[1] <= 6, `the open vent took ${r.haul[1]} meanwhile`);
+  assert.deepEqual(r.haul.slice(2), [true, true, r.haul[0]], 'every piece it swallows is banked, each in its purse'); assert.ok(r.after < r.before[1] * 0.6, `the floor round it: ${r.before[1]} → ${r.after}`);
+  assert.deepEqual(r.wait, [false, 24.4]); assert.deepEqual(r.at29, [false, 0.9]); assert.equal(r.at30, 1);
+  assert.deepEqual(r.wall, [true, 570, 397.7, true], 'the whole of it lies on the floor in front of the wall'); assert.deepEqual(r.behind, [1, 570, 470, 1]);
+  assert.deepEqual(r.atDoor.slice(0, 4), [true, 377.7, 550, true], 'in front of the doorway'); assert.deepEqual(r.fromInside.slice(0, 4), [true, 376.7, 550, true], 'out through the doorway, a little further than it is thrown elsewhere');
+  assert.deepEqual([r.atItsWall[0], r.sideways[0], r.sideways[4] - r.atDoor[4]], [false, false, 2], 'at a wall of the closet it is not thrown at all'); assert.deepEqual(r.stillReady, [1, 0]); assert.deepEqual(r.busy, [true, false, 1]); assert.deepEqual(r.reset, [false, 1, false]); assert.deepEqual(r.back, [true, 1, false]);
+  const two = inLevel(7, sim => { sim.seedRandom(1); sim.restart(); sim.set({ uranium: 200 }); const K = sim.view.hole, menu = () => sim.stationMenu(0).items.filter(i => i.of === 'hole').map(i => i.id).join(), out = { first: menu() };
+    sim.stationBuy(0, 'hole'); out.built = menu(); const was = [K.radius, K.reach];
+    out.bought = ['holeSize', 'holeCharge'].map(id => sim.stationBuy(0, id)); out.now = [K.radius - was[0], K.reach - was[1]]; out.paid = sim.economy.uranium;
+    sim.set({ x: 300, y: 420, yaw: 0 }); sim.set({ hole: 1 }); sim.advance(1); out.wait = Math.round(K.wait); out.second = [sim.stationBuy(0, 'holeSize'), sim.economy.uranium, K.radius]; sim.advance(5); out.next = K.radius;      // one that is out keeps its size
+    const snap = JSON.parse(JSON.stringify(sim.snapshot())); sim.restart(); out.reset = [K.owned, sim.lvl.holeSize]; sim.restore(snap); out.back = [K.owned, sim.lvl.holeSize, K.radius];
+    return out; });
+  assert.deepEqual(two, { first: 'hole', built: 'hole,holeSize,holeCharge', bought: [true, true], now: [4.5, 13.5], paid: 155, wait: 26, second: [true, 140, 30.5], next: 35, reset: [false, 0], back: [true, 2, 35] });
+});
+
+test('the pyramid: where the black hole does not fit it lands nearer, as near as it must, and never behind a wall', () => {
+  // corner: how many radii the hole's middle is from the closet's outer corner (405, 425); core: cm from the lift's round wall
+  const r = inLevel(6, sim => { const v = sim.view, north = -Math.PI / 2, south = Math.PI / 2;
+    const go = (size, x, y, yaw) => { sim.restart(); sim.set({ lvl: { hole: 1, holeSize: size }, x, y, yaw }); const n = v.hole.refused, ok = sim.set({ hole: 1 }), h = v.hole;
+      return ok ? { x: +h.x.toFixed(1), y: +h.y.toFixed(1), corner: +(Math.hypot(Math.max(405 - h.x, 0), Math.max(425 - h.y, 0)) / h.radius).toFixed(2), core: +(Math.hypot(h.x - 325, h.y - 325) - 70).toFixed(1) } : { refused: v.hole.refused - n, ready: v.hole.ready }; };
+    // every throw from a ring of places round the lift and along the closet, in sixteen directions, with the smallest and the largest hole
+    let thrown = 0, refused = 0, tight = 9, through = 0; const lockers = v.building.lockers.map(L => L.nx ? [Math.min(L.x, L.x + L.nx * L.depth), L.y - L.w / 2, Math.max(L.x, L.x + L.nx * L.depth), L.y + L.w / 2] : [L.x - L.w / 2, Math.min(L.y, L.y + L.ny * L.depth), L.x + L.w / 2, Math.max(L.y, L.y + L.ny * L.depth)]);
+    const boxes = v.building.walls.map(w => [w.x0, w.y0, w.x1, w.y1]).concat(lockers), gap = (x, y) => { let g = Math.min(x, y, v.W - x, v.H - y, Math.hypot(x - 325, y - 325) - 70); for (const [x0, y0, x1, y1] of boxes) g = Math.min(g, Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1))); return g; };
+    const crosses = (ax, ay, bx, by) => { const n = Math.ceil(Math.hypot(bx - ax, by - ay) / 2); for (let i = 1; i < n; i++) if (gap(ax + (bx - ax) * i / n, ay + (by - ay) * i / n) < -0.05) return true; return false; };
+    for (const size of [0, 8]) for (const [x, y] of [[430, 380], [455, 355], [380, 405], [380, 480], [230, 330], [330, 430], [205, 405], [230, 455], [30, 30], [620, 30], [30, 620], [300, 620], [600, 380]]) for (let k = 0; k < 16; k++) {
+      sim.restart(); sim.set({ lvl: { hole: 1, holeSize: size }, x, y, yaw: k * Math.PI / 8 }); thrown++;
+      if (!sim.set({ hole: 1 })) { refused++; continue; }
+      const h = v.hole; tight = Math.min(tight, gap(h.x, h.y) / h.radius); if (crosses(x, y, h.x, h.y)) through++;
+    }
+    return { past: go(0, 205, 405, 0), gap: [0, 4, 8].map(size => go(size, 380, 480, north)), pocket: [go(8, 430, 380, south), go(8, 430, 380, north), go(0, 430, 380, south)], sight: go(8, 205, 405, 0), thrown, refused, through, tight: +tight.toFixed(2) }; });
+  assert.deepEqual(r.past, { x: 392.8, y: 400.6, corner: 1.05, core: 31.5 }, 'thrown past the corner of the closet it is moved off it, not refused');
+  assert.deepEqual(r.gap, [{ x: 384.8, y: 401.8, corner: 1.18, core: 27.3 }, { x: 358.8, y: 436.2, corner: 1.05, core: 46.2 }, { x: 339.9, y: 459.3, corner: 1.05, core: 65.1 }], 'into the gap between the closet and the lift: the larger, the nearer it lands');
+  assert.deepEqual(r.pocket, [{ x: 459.9, y: 331.5, corner: 1.51, core: 65.1 }, { x: 430, y: 190, corner: 3.79, core: 101 }, { x: 430, y: 397.7, corner: 1.05, core: 57.7 }], 'in the pocket between the closet, the lift and a locker the largest opens round the player, where it fits');
+  assert.deepEqual(r.sight, { x: 339.9, y: 459.3, corner: 1.05, core: 65.1 }, 'thrown past the lift, the largest lands on this side of it: beyond it there is room, but only through the lift');
+  assert.deepEqual([r.thrown, r.refused, r.through, r.tight], [416, 0, 0, 1.05], 'from open floor no throw is refused, none flies through a wall, a locker or the lift, and none lands nearer one than 1.05 of its radius');
+  // The second floor has a nook between its outer wall, a wall and a locker where moving the spot off them one at a time does not settle.
+  const nook = inLevel(7, sim => { const v = sim.view, out = { refused: 0, far: 0, tight: 9, west: null };
+    for (const size of [4, 8]) for (const [x, y] of [[30, 660], [660, 30]]) for (let k = 0; k < 16; k++) {
+      sim.restart(); sim.set({ lvl: { hole: 1, holeSize: size }, x, y, yaw: k * Math.PI / 8 }); if (!sim.set({ hole: 1 })) { out.refused++; continue; }
+      const h = v.hole, wall = y > 300 ? Math.min(h.x, h.y - 625) : Math.min(h.y, h.x - 625); out.tight = Math.min(out.tight, wall / h.radius);
+      if (k >= 6) out.far = Math.max(out.far, Math.hypot(h.x - x, h.y - y) / h.radius); if (size === 4 && k === 8 && y > 300) out.west = [+h.x.toFixed(1), +h.y.toFixed(1)];
+    }
+    out.far = +out.far.toFixed(2); out.tight = +out.tight.toFixed(2); return out; });
+  assert.deepEqual(nook, { refused: 0, far: 1.21, tight: 1.05, west: [49, 690.5] }, 'there it opens at the nearest spot that has room: beside the player (its middle at most 1.21 radii from them), clear of the walls');
 });
 
 // ───────────── The pyramid's floor plans in general, and floors 3 to 5 ─────────────

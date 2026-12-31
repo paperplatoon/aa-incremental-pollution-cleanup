@@ -82,6 +82,7 @@ export function initInput(canvas, startEl, audio, on) {
     else if (VAC_KEYS[e.code]) { e.preventDefault(); if (!e.repeat) sim.buyVac(VAC_KEYS[e.code]); }               // / is a search key too
     else if (JET_KEYS[e.code]) { if (!e.repeat) sim.buyJet(JET_KEYS[e.code]); }
     else if (e.code === 'KeyF') { if (!e.repeat) { if (T) sim.firePulse(); else sim.toggleFiring(); } }
+    else if (e.code === 'KeyC') { if (!e.repeat && T) sim.throwHole(); }
     else if (e.code === 'BracketLeft') { if (!e.repeat) sim.setGhost(sim.BURROW); }
     else if (HELPER_KEYS[e.code]) { e.preventDefault(); if (!e.repeat) sim.buyHelper(HELPER_KEYS[e.code]); }      // ' is a search key in some browsers
     else if (e.code === 'KeyQ') { if (!e.repeat) sim.swapTool(); }

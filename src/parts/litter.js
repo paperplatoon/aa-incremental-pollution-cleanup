@@ -3,12 +3,24 @@
 // glowing uranium pellet the foam's: that one also has a halo and lights the floor, drawn with the transparent things).
 // The sun's shadow pass casts the same shape along the sun's direction, so shadows have the right outline.
 // All shape sizes are in units of the piece's physics radius; the shape always fits inside that radius.
+//
+// What is hidden should cost nothing (README.md here, "Litter, floor, contact shadows", has the whole order of drawing). The shader
+// writes each pixel's true depth, which by itself means that every pixel of every quad is shaded before the GPU can tell whether a wall
+// covers it. So the quad stands in front of its piece (ART.cull.front), on the same rays from the eye, and where the browser has
+// EXT_conservative_depth the shader promises that the depth it writes is never nearer than the quad: the GPU can then drop a pixel whose
+// quad is behind what has been drawn before it runs the shader. The picture does not change (an edge pixel here and there falls the
+// other way, because the rays are rounded differently). The pieces are drawn nearest first, for the GPUs that draw at once, where a
+// near piece then hides a far one in the same way; an Apple GPU, measured, gains nothing from the order and loses nothing by it.
 import { srgb, gain } from '../look.js';
 
 const ART = {
   roll: {
     track: true,                               // true: each piece's turn is built up from its real path. false: turn = position / radius (only right along x)
     maxStep: 40,                               // cm in one frame; anything further is a teleport, and the piece returns to its first orientation
+  },
+  cull: {                                      // see the top of this file
+    front: 1.12,                               // how far in front of a piece's centre its quad stands, radii: past everything the shape can reach (the apple's stalk comes to 1.08)
+    step: 4, buckets: 1024,                    // nearest first: the pieces are sorted by distance from the eye in steps of this many cm, and all those beyond the last step together
   },
   counts: { planes: 14, folds: 4, cells: 24 }, // cut faces per paper/foam piece; long folds and small crushed facets per wad (each costs a few instructions per pixel)
   detail: [0.18, 0.50],                        // cycles per pixel at which fine detail starts to fade … is gone
@@ -107,6 +119,7 @@ const ART = {
     pool: { size: 3.6, z: 0.8, sharp: 1.1 },   // reach (radii); height above the floor (cm); falloff
   },
   pulse: { ahead: 16, behind: 40, wrap: 0.50 },   // the pulse's light on the pieces (the pyramid): how far in front of the ring and behind it it reaches (cm, to a third); share that also reaches the sides turned away
+  hole: { lift: 0.45, wrap: 0.30, dark: 55 },     // the black hole's light on them: how far above the floor it seems to come from (as a slope); share that also reaches the sides turned away; cm below the floor at which a piece going down it has gone dark
 };
 
 const frac = x => x - Math.floor(x);
@@ -123,7 +136,8 @@ const FACE = fib(PLANES, 0).map(rough), CELL = fib(CELLS, 0.5).map(rough), FOLD 
 
 // orange: type 2 is a rotten orange, not a plastic bag. uranium: type 4 is a uranium pellet, not a foam chunk, and the pulse can light the
 // pieces. Settled when the shaders are built: the others' source is the same either way.
-function createPrograms({ look, kit }, orange, uranium) {
+// conservative: the browser has EXT_conservative_depth.
+function createPrograms({ look, kit }, orange, uranium, conservative) {
   const L = look.litter, g = kit.glsl, A = ART, O = A.orange, U = A.uranium, avg = c => c[0].map((x, i) => (x + c[1][i]) / 2);
   const pick = a => `(ty == 0 ? ${g(a[0])} : ty == 1 ? ${g(a[1])} : ty == 2 ? ${g(a[2])} : ty == 3 ? ${g(a[3])} : ${g(a[4])})`;
   const table = (name, rows) => `const vec3 ${name}[${rows.length}] = vec3[${rows.length}](${rows.map(g).join(',')});\n`;
@@ -300,7 +314,13 @@ Hit solve(int ty, float sd, vec3 ro, vec3 rd, float px){
     vec2 away = wp.xy - uPulse.xy; float d = length(away), x = d - uPulse.z; vec3 to = vec3(-away/max(d, 1.0)*sign(x), 0.35);
     emit += (c + 0.04)*${g(look.pulse.litter)}*(${g(look.pulse.litterGain)}*uPulse.w*exp(-abs(x)/(x > 0.0 ? ${g(A.pulse.ahead)} : ${g(A.pulse.behind)}))*mix(max(dot(n, normalize(to)), 0.0), 1.0, ${g(A.pulse.wrap)}));
   }
-  float clear = dot(emit, vec3(1.0)) > 0.0 ? 1.0 - fogAmount(wp) : 0.0;`;
+  // The black hole: light from its rim on the sides turned to it, falling off towards its reach. What goes down it goes dark.
+  if (uHoleOn > 0.0) {
+    vec2 away = wp.xy - uHole.xy; float d = length(away), k = 1.0 - smoothstep(uHole.z, uHole.w, d);
+    emit += (c + 0.04)*${g(look.hole.litter)}*(${g(look.hole.litterGain)}*uHoleOn*k*k*mix(max(dot(n, normalize(vec3(-away/max(d, 1.0), ${g(A.hole.lift)}))), 0.0), 1.0, ${g(A.hole.wrap)}));
+  }
+  float clear = dot(emit, vec3(1.0)) > 0.0 ? 1.0 - fogAmount(wp) : 0.0;
+  float dim = vWet < 0.0 ? smoothstep(${g(-A.hole.dark)}, 0.0, wp.z) : 1.0;`;
 
   const prog = kit.program('litter', INPUT + TURN + VARY('out') + `
 flat out float vSeed; flat out float vWet; flat out vec3 vEye; flat out vec3 vGround;
@@ -313,10 +333,10 @@ void main(){
   vRay = f*d + (r*aPos.x + u*aPos.y)*k;
   vEye = unturn(aQ, -f*d)/aI.w;
   vGround = mix(${g(avg(look.ground.dirt))}, ${g(avg(look.ground.grass))}, lushAt());
-  gl_Position = uVP*vec4(uEye + vRay, 1.0);
+  gl_Position = uVP*vec4(uEye + vRay*(max(d - ${g(A.cull.front)}*aI.w, ${g(2 * look.camera.near)})/d), 1.0);     // the same rays, met in front of the piece
 }`, SHAPE + VARY('in') + `
 flat in float vSeed; flat in float vWet; flat in vec3 vEye; flat in vec3 vGround; out vec4 o;
-${uranium ? BREATHE + 'uniform vec4 uPulse;                             // where it went off; how far the ring is; its strength\n' : ''}float seen(float freq, float px){ return 1.0 - smoothstep(${g(A.detail[0])}, ${g(A.detail[1])}, freq*px); }  // detail finer than the pixels fades out
+${conservative ? 'layout (depth_greater) out float gl_FragDepth;      // never nearer than the quad\n' : ''}${uranium ? BREATHE + 'uniform vec4 uPulse;                             // where it went off; how far the ring is; its strength\nuniform vec4 uHole; uniform float uHoleOn;       // the black hole: where it lies; its radius now; how far its light reaches; its strength\n' : ''}float seen(float freq, float px){ return 1.0 - smoothstep(${g(A.detail[0])}, ${g(A.detail[1])}, freq*px); }  // detail finer than the pixels fades out
 void main(){
   int ty = vType.x; float sd = vSeed, r = vI.w;
   vec3 view = normalize(vRay), rd = unturn(vQ, view);
@@ -426,9 +446,9 @@ void main(){
     float lw = max(${g(A.puddle.lineWidth)}, 2.5*px);                             // at least a couple of pixels, fainter as it widens
     col += (uSkyAmbient + uSunColor*0.35*sh)*(${g(A.puddle.line)}*${g(A.puddle.lineWidth)}/lw*vWet*(1.0 - smoothstep(lw*0.5, lw, abs(z))));
   }
-  vec4 clip = uVP*vec4(wp, 1.0); gl_FragDepth = clamp(clip.z/clip.w*0.5 + 0.5, 0.0, 1.0);${uranium ? RING : ''}
-  o = vec4(applyFog(col, wp)${uranium ? ' + emit*clear' : ''}, h.a);
-}`);
+  vec4 clip = uVP*vec4(wp, 1.0); gl_FragDepth = ${conservative ? 'max(clamp(clip.z/clip.w*0.5 + 0.5, 0.0, 1.0), gl_FragCoord.z)' : 'clamp(clip.z/clip.w*0.5 + 0.5, 0.0, 1.0)'};${uranium ? RING : ''}
+  o = vec4(${uranium ? '(applyFog(col, wp) + emit*clear)*dim' : 'applyFog(col, wp)'}, h.a);
+}`, { extensions: conservative ? ['GL_EXT_conservative_depth'] : [] });
 
   const depth = kit.program('litter shadow', INPUT + TURN + VARY('out') + `
 flat out float vSeed;
@@ -497,7 +517,7 @@ void main(){
 }
 
 export function createLitter({ gl, look, layout, kit }) {
-  const L = look.litter, A = ART;
+  const L = look.litter, A = ART, conservative = !!gl.getExtension('EXT_conservative_depth');
   let prog = null, depth = null, contact = null, halo = null, glow = null, orange = false, uranium = false;      // built at the first update, once the view tells what types 2 and 4 are
 
   // ── orientation: a quaternion x, y, z, w in Q. These functions work on Q in place, so nothing is allocated per frame.
@@ -540,12 +560,20 @@ export function createLitter({ gl, look, layout, kit }) {
   }
 
   // ── instances: x, y, z, radius, type + seed, puddle depth (-1 falling), quaternion, stir, cm to the shore. `was` is the same table one frame ago.
+  // Both are in the game's order. What is drawn is `near`: the resting pieces nearest the eye first, then the falling ones as they come.
   const STRIDE = 12, SCANS = 64, tex = gl.createTexture();       // SCANS: full searches allowed per frame (a new game changes every piece at once)
-  let now = null, was = null, count = 0, resting = 0, buf = null, mesh = null, GW = 0, GH = 0, pit = null, pitR = 0;
+  let now = null, was = null, near = null, count = 0, resting = 0, buf = null, mesh = null, GW = 0, GH = 0, pit = null, pitR = 0;
+  const STEPS = A.cull.buckets, slot = new Uint32Array(STEPS + 1); let step = null;      // step: which step of distance each piece is in
+  function nearestFirst(n, ex, ey) {
+    slot.fill(0);
+    for (let i = 0, o = 0; i < n; i++, o += STRIDE) { const dx = now[o] - ex, dy = now[o + 1] - ey, k = Math.min(STEPS - 1, Math.sqrt(dx * dx + dy * dy) / A.cull.step | 0); step[i] = k; slot[k + 1]++; }
+    for (let k = 0; k < STEPS; k++) slot[k + 1] += slot[k];                             // where each step's pieces begin
+    for (let i = 0, o = 0; i < n; i++, o += STRIDE) { const to = slot[step[i]]++ * STRIDE; for (let j = 0; j < STRIDE; j++) near[to + j] = now[o + j]; }
+  }
   function build(v) {
-    orange = v.types[2].name === 'rotten orange'; uranium = !!v.types[4].rare; ({ prog, depth, contact, halo, glow } = createPrograms({ look, kit }, orange, uranium));
+    orange = v.types[2].name === 'rotten orange'; uranium = !!v.types[4].rare; ({ prog, depth, contact, halo, glow } = createPrograms({ look, kit }, orange, uranium, conservative));
     const max = v.X.length + v.FX.length;
-    now = new Float32Array(max * STRIDE); was = new Float32Array(max * STRIDE); buf = kit.buffer(now, gl.DYNAMIC_DRAW);
+    now = new Float32Array(max * STRIDE); was = new Float32Array(max * STRIDE); near = new Float32Array(max * STRIDE); step = new Uint16Array(max); buf = kit.buffer(now, gl.DYNAMIC_DRAW);
     const at = (loc, size, offset) => ({ loc, size, buffer: buf, stride: STRIDE, offset, divisor: 1 });
     mesh = kit.mesh({ mode: gl.TRIANGLE_STRIP, count: 4, attributes: [{ loc: 0, size: 2, data: kit.QUAD }, at(1, 4, 0), at(2, 2, 4), at(3, 4, 6), at(4, 2, 10)] });
     if (uranium) {
@@ -558,7 +586,7 @@ export function createLitter({ gl, look, layout, kit }) {
     for (const [k, x] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, x);
   }
   // ── the uranium among them, for its halo and floor light: x, y, z, radius, seed, 1 on the floor or 0 falling. And the pulse's ring.
-  const GEM = 6; let gems = null, gemBuf = null, gemMesh = null, gemCount = 0; const ring = new Float32Array(4);
+  const GEM = 6; let gems = null, gemBuf = null, gemMesh = null, gemCount = 0; const ring = new Float32Array(4), well = new Float32Array(4); let wellOn = 0;
   function shine(v) {
     let n = 0;
     for (let i = 0, o = 0; i < count; i++, o += STRIDE) if (now[o + 4] >= 4 && now[o + 4] < 5) {
@@ -567,6 +595,8 @@ export function createLitter({ gl, look, layout, kit }) {
     gemCount = n; if (n) { gl.bindBuffer(gl.ARRAY_BUFFER, gemBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, gems, 0, n * GEM); }
     const p = v.pulse, left = p && p.count > 0 ? 1 - Math.max(0, p.age - p.wave) / look.pulse.fade : 0;
     ring[3] = left > 0 ? left * left : 0; if (left > 0) { ring[0] = p.x; ring[1] = p.y; ring[2] = p.radius * Math.min(1, p.age / p.wave); }
+    const h = v.hole, open = h && h.on ? h.open : 0;
+    wellOn = open > 0 ? Math.sqrt(open) : 0; if (open > 0) { well[0] = h.x; well[1] = h.y; well[2] = Math.max(1, h.rim); well[3] = Math.max(well[2] + 1, h.reach); }
   }
   let scans = 0, calm = 1;
   const demoStir = +new URLSearchParams(globalThis.location ? location.search : '').get('demoStir') || 0;      // ?demoStir=1: every piece in water ripples, even in a frozen frame
@@ -599,27 +629,36 @@ export function createLitter({ gl, look, layout, kit }) {
 
   const lush = p => { gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(p.u.uGreen, 0); gl.uniform2f(p.u.uWorld, layout.world.W, layout.world.H); };
   return {
-    update(v, dt) {
+    update(v, dt, frame) {
       if (!now) build(v);
       gl.bindTexture(gl.TEXTURE_2D, tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, GW, GH, gl.RED, gl.UNSIGNED_BYTE, v.greenPix);
-      pit = v.col; pitR = v.collector.carried ? 0 : pit.intakeR;      // on the player's back there is no hole
+      pit = v.pit; pitR = pit.r;             // the one hole in the ground: none while the collector is on the player's back
       const t = was, before = count, beforeLive = resting; was = now; now = t; scans = SCANS; calm = Math.exp(-A.water.calm * dt);
       const N = v.N, NF = v.NF;
       for (let i = 0; i < N; i++) write(i, v.X[i], v.Y[i], 0, v.R[i], v.SH[i], false, dt, N, before, beforeLive);
       for (let i = 0; i < NF; i++) write(N + i, v.FX[i], v.FY[i], v.FZ[i], v.FR[i], v.FSH[i], true, dt, N, before, beforeLive);
       count = N + NF; resting = N;
-      gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, now, 0, count * STRIDE);
+      const eye = frame ? frame.eye : [v.player.x, v.player.y]; nearestFirst(N, eye[0], eye[1]);
+      for (let o = N * STRIDE, end = count * STRIDE; o < end; o++) near[o] = now[o];
+      gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, near, 0, count * STRIDE);
       if (uranium) shine(v);
     },
     drawShadow() { gl.useProgram(depth.p); lush(depth); mesh.draw(count); },
+    // The pieces, each marking in the stencil the samples it shows in.
     drawOpaque() {
+      kit.settle();
+      gl.useProgram(prog.p); lush(prog); if (uranium) { gl.uniform4fv(prog.u.uPulse, ring); gl.uniform4fv(prog.u.uHole, well); gl.uniform1f(prog.u.uHoleOn, wellOn); }
+      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);         // smooth outlines; a no-op without MSAA
+      gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.ALWAYS, 1, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.REPLACE);
+      mesh.draw(count);
+    },
+    // Their contact shadows, once the floor is there, on the samples no piece shows in. The picture is what it would be with the shadows
+    // drawn first and the pieces over them, but a floor covered in litter has several shadows under every piece, and those cost nothing now.
+    drawOnFloor() {
       gl.useProgram(contact.p); gl.uniform3f(contact.u.uPit, pit.x, pit.y, pitR); lush(contact);
+      gl.enable(gl.STENCIL_TEST); gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.KEEP);
       gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       mesh.draw(resting);
-      gl.disable(gl.BLEND); gl.depthMask(true);
-      gl.useProgram(prog.p); lush(prog); if (uranium) gl.uniform4fv(prog.u.uPulse, ring);
-      gl.enable(gl.SAMPLE_ALPHA_TO_COVERAGE);         // smooth outlines; a no-op without MSAA
-      mesh.draw(count);
     },
     drawTransparent() {
       if (!gemCount) return;
